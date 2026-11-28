@@ -3,9 +3,13 @@ export const DEFAULT_HEIGHT = typeof window !== 'undefined' ? window.innerHeight
 export const DRAW_SIZE = 64;
 export const DRAW_H = Math.round(DRAW_SIZE * (219 / 172));
 export const SPEED = 4;
-
 export const MAX_PLAYER_HEARTS = 7;
 export const MAX_PLAYER_HP = MAX_PLAYER_HEARTS * 2;
+export const MAX_PLAYER_MANA = 7;
+export const ATTACK_COOLDOWN_FRAMES = 60;  // 1 segundo a 60 FPS
+export const MAGIC_COOLDOWN_FRAMES = 120;  // 2 segundos a 60 FPS
+export const HEAL_HOLD_FRAMES = 180; // 3 segundos a 60 FPS
+export const MAGIC_PROJECTILE_DAMAGE = 3;
 export const MAX_ENEMY_HP = 7;
 export const SAVE_KEY = 'juego_princesa_save_unico';
 
@@ -78,6 +82,7 @@ export function getRoomDoors(room, width, height) {
     ],
     far_right: [
       { id: 'far_right_to_right', side: 'left', x: 0, y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'right', walkDir: [-1, 0], connectorId: 'right-far_right' },
+      { id: 'far_right_to_future', side: 'right', x: width - doorH, y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: null, walkDir: [1, 0], lockedFuture: true },
     ],
   };
 

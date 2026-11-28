@@ -1,8 +1,41 @@
-import { DRAW_SIZE, DRAW_H } from './constants';
-import { rectsOverlap, getPlayerBox } from './physics';
+import { DRAW_SIZE, DRAW_H, MAGIC_PROJECTILE_DAMAGE } from './constants';
+import { rectsOverlap, getPlayerBox, getEnemyBox } from './physics';
 import { respawnAtLastCheckpoint } from './state';
 
 export function updateCombat(game) {
+  // Actualizar proyectiles blancos lanzados por el jugador con Q
+  if (game.playerBullets?.length > 0) {
+    const remainingPlayerBullets = [];
+    for (const pb of game.playerBullets) {
+      pb.x += pb.vx;
+      pb.y += pb.vy;
+
+      const pbBox = { x: pb.x, y: pb.y, w: pb.size, h: pb.size };
+
+      if (
+        game.room === 'top' &&
+        game.northEnemy.hp > 0 &&
+        rectsOverlap(pbBox, getEnemyBox(game))
+      ) {
+        game.northEnemy.hp = Math.max(0, game.northEnemy.hp - MAGIC_PROJECTILE_DAMAGE);
+        game.northEnemy.hitFlash = 10;
+        if (game.northEnemy.hp === 0) {
+          game.bullets = [];
+        }
+        continue;
+      }
+
+      if (
+        pb.x > -pb.size &&
+        pb.x < game.width &&
+        pb.y > -pb.size &&
+        pb.y < game.height
+      ) {
+        remainingPlayerBullets.push(pb);
+      }
+    }
+    game.playerBullets = remainingPlayerBullets;
+  }
   if (game.room !== 'top') return;
 
   const enemy = game.northEnemy;

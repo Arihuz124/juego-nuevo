@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { getMenuButtons, getMapLayout } from './game/constants';
+import {
+  getMenuButtons,
+  getMapLayout,
+  DRAW_SIZE,
+  DRAW_H,
+  ATTACK_COOLDOWN_FRAMES,
+  MAGIC_COOLDOWN_FRAMES,
+  HEAL_HOLD_FRAMES,
+} from './game/constants';
 import { loadGameAssets } from './game/assets';
 import { createAudioManager } from './game/audio';
 import {
@@ -91,11 +99,54 @@ export default function App() {
           advanceDialogue(game);
           return;
         }
-        if (!game.isMapOpen && !game.isAttacking) {
+        if (!game.isMapOpen && !game.isAttacking && game.attackCooldown <= 0) {
           game.isAttacking = true;
           game.attackHasHit = false;
           game.attackFrame = 0;
           game.attackTimer = 0;
+          game.attackCooldown = ATTACK_COOLDOWN_FRAMES;
+        }
+      },
+      startQ: () => {
+        audio.startMusic();
+        if (game.screen !== 'playing' || game.isMapOpen || game.dialogue.active) return;
+        if (!game.qIsHeld) {
+          game.qIsHeld = true;
+          game.qHoldFrames = 0;
+          game.qDidHeal = false;
+        }
+      },
+      releaseQ: () => {
+        if (!game.qIsHeld) return;
+        const wasQuickTap = !game.qDidHeal && game.qHoldFrames < HEAL_HOLD_FRAMES;
+        game.qIsHeld = false;
+        game.qHoldFrames = 0;
+        game.qDidHeal = false;
+
+        if (
+          wasQuickTap &&
+          game.screen === 'playing' &&
+          !game.isMapOpen &&
+          !game.dialogue.active &&
+          game.magicCooldown <= 0 &&
+          game.playerMana > 0
+        ) {
+          game.playerMana -= 1;
+          game.magicCooldown = MAGIC_COOLDOWN_FRAMES;
+
+          const size = 16;
+          const startX = Math.round(game.x + DRAW_SIZE / 2 - size / 2);
+          const startY = Math.round(game.y + DRAW_H / 2 - size / 2);
+          const speed = 7;
+
+          let vx = 0;
+          let vy = speed;
+          if (game.lastCardinal === 'up') { vx = 0; vy = -speed; }
+          else if (game.lastCardinal === 'down') { vx = 0; vy = speed; }
+          else if (game.lastCardinal === 'left') { vx = -speed; vy = 0; }
+          else if (game.lastCardinal === 'right') { vx = speed; vy = 0; }
+
+          game.playerBullets.push({ x: startX, y: startY, vx, vy, size });
         }
       },
       interact: () => {
@@ -187,6 +238,13 @@ export default function App() {
         }
       }
 
+      if (!game.isMapOpen && e.key.toLowerCase() === 'q') {
+        if (!e.repeat) {
+          mobileControlsRef.current?.startQ();
+        }
+        return;
+      }
+      
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
       }
@@ -194,11 +252,18 @@ export default function App() {
     };
 
     const handleKeyUp = (e) => {
+      if (e.key.toLowerCase() === 'q') {
+        mobileControlsRef.current?.releaseQ();
+        return;
+      }
       game.keys[e.key.toLowerCase()] = false;
     };
 
     const handleWindowBlur = () => {
       game.keys = {};
+      game.qIsHeld = false;
+      game.qHoldFrames = 0;
+      game.qDidHeal = false;
     };
 
     const handleMouseMove = (e) => {
@@ -267,11 +332,12 @@ export default function App() {
         return;
       }
 
-      if (!game.isAttacking) {
+      if (!game.isAttacking && game.attackCooldown <= 0) {
         game.isAttacking = true;
         game.attackHasHit = false;
         game.attackFrame = 0;
         game.attackTimer = 0;
+        game.attackCooldown = ATTACK_COOLDOWN_FRAMES;
       }
     };
 

@@ -4,7 +4,9 @@ import {
   getChestBox,
   getNpcBox,
   getSwitchBox,
+  isDoorUnlocked,
 } from './physics';
+import { getRoomDoors } from './constants';
 
 export function advanceDialogue(game) {
   const currentLine = game.dialogue.lines[game.dialogue.lineIndex] || '';
@@ -71,6 +73,25 @@ export function handleInteractionKey(game) {
     game.keys = {};
     game.isMoving = false;
     return true;
+  }
+  const doors = getRoomDoors(game.room, game.width, game.height);
+  for (const door of doors) {
+    if (!isDoorUnlocked(game, door) && isNear(getPlayerBox(game), door, 24)) {
+      game.dialogue = {
+        active: true,
+        lines: [
+          door.lockedFuture
+            ? 'Este camino aún está sellado para una futura aventura.'
+            : 'La puerta está cerrada con llave. Busca un interruptor para abrirla.',
+        ],
+        lineIndex: 0,
+        charIndex: 0,
+        timer: 0,
+      };
+      game.keys = {};
+      game.isMoving = false;
+      return true;
+    }
   }
 
   // aquí para futuros implementos de empujar bloques para puzzles

@@ -58,6 +58,9 @@ export function getSwitchBox(game) {
 }
 
 export function isDoorUnlocked(game, door) {
+  if (door.lockedFuture) {
+    return false;
+  }
   if (door.requiresSwitch && !game.rightSwitchPressed) {
     return false;
   }
@@ -79,7 +82,7 @@ export function hitsRoomObstacle(game, px, py) {
     return rectsOverlap(pBox, getEnemyBox(game));
   }
   if (game.room === 'right') {
-    return rectsOverlap(pBox, getChestBox(game));
+    return rectsOverlap(pBox, getChestBox(game)) || rectsOverlap(pBox, getSwitchBox(game));
   }
   if (game.room === 'left') {
     return rectsOverlap(pBox, getNpcBox(game));

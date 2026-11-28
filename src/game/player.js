@@ -6,6 +6,8 @@ import {
   ATTACK_ANIMS,
   getRoomDoors,
   getHousePortal,
+  MAX_PLAYER_HP,
+  HEAL_HOLD_FRAMES,
 } from './constants';
 import {
   rectsOverlap,
@@ -18,6 +20,23 @@ import {
 import { saveCheckpointAtSouth, startAutoWalk } from './state';
 
 export function updatePlayer(game) {
+  if (game.attackCooldown > 0) game.attackCooldown -= 1;
+  if (game.magicCooldown > 0) game.magicCooldown -= 1;
+
+  // Curación al mantener Q por 3 segundos (sin activar cooldown para curar de largo)
+  if (game.qIsHeld) {
+    if (game.playerMana > 0 && game.playerHp < MAX_PLAYER_HP) {
+      game.qHoldFrames += 1;
+      if (game.qHoldFrames >= HEAL_HOLD_FRAMES) {
+        game.playerMana -= 1;
+        game.playerHp = Math.min(MAX_PLAYER_HP, game.playerHp + 2);
+        game.qHoldFrames = 0;
+        game.qDidHeal = true;
+      }
+    } else {
+      game.qHoldFrames = 0;
+    }
+  }
   if (game.isAttacking) {
     const frames = ATTACK_ANIMS[game.lastCardinal] || ATTACK_ANIMS.down;
     game.attackTimer += 1;
@@ -127,6 +146,7 @@ export function updatePlayer(game) {
     const targetRoom = housePortal.targetRoom;
     game.room = targetRoom;
     game.bullets = [];
+    game.playerBullets = [];
 
     const destPortal = getHousePortal(targetRoom, game.width, game.height);
     if (housePortal.type === 'enter' && destPortal) {
@@ -149,6 +169,7 @@ export function updatePlayer(game) {
     if (rectsOverlap(pBox, door) && isDoorUnlocked(game, door)) {
       game.room = door.targetRoom;
       game.bullets = [];
+      game.playerBullets = [];
       game.visitedRooms[door.targetRoom] = true;
       if (door.connectorId) {
         game.visitedConnectors[door.connectorId] = true;

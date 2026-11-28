@@ -2,6 +2,10 @@ import {
   DRAW_SIZE,
   DRAW_H,
   MAX_PLAYER_HEARTS,
+  MAX_PLAYER_MANA,
+  ATTACK_COOLDOWN_FRAMES,
+  MAGIC_COOLDOWN_FRAMES,
+  HEAL_HOLD_FRAMES,
   MAX_ENEMY_HP,
   COLS,
   ROWS,
@@ -95,7 +99,6 @@ function drawStartMenu(ctx, game) {
   drawButton(menuButtons.newGame, 0, true);
   drawButton(menuButtons.loadGame, 1, hasSave);
 }
-
 function drawMapOverlay(ctx, game) {
   ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
   ctx.fillRect(0, 0, game.width, game.height);
@@ -199,46 +202,69 @@ function drawDialogueBox(ctx, game, assets) {
   ctx.fillText(line.trim(), textX, lineY);
 }
 
+// aqui los cambios
 function drawCooldownHud(ctx, game, assets) {
-  // Espacios reservados en la esquina inferior izquierda para los íconos de cooldown (ataque y magia)
+  // Espacios reservados en la esquina inferior izquierda para tus futuras imágenes de cooldown (ataque y magia)
   const slotSize = 44;
   const gap = 10;
   const startX = 16;
   const startY = game.height - slotSize - 16;
 
   const slots = [
-    { icon: assets.cooldownIcons?.attack, label: 'ATK' },
-    { icon: assets.cooldownIcons?.magic, label: 'MAG' },
+    {
+      icon: assets.cooldownIcons?.attack,
+      label: 'ATK',
+      cooldown: game.attackCooldown || 0,
+      maxCooldown: ATTACK_COOLDOWN_FRAMES,
+    },
+    {
+      icon: assets.cooldownIcons?.magic,
+      label: 'MAG',
+      cooldown: game.magicCooldown || 0,
+      maxCooldown: MAGIC_COOLDOWN_FRAMES,
+    },
   ];
 
   slots.forEach((slot, idx) => {
     const sx = startX + idx * (slotSize + gap);
-    ctx.fillStyle = 'rgba(20, 20, 24, 0.72)';
+    const ratio = Math.max(0, Math.min(1, slot.cooldown / slot.maxCooldown));
+
+    // Fondo normal del ícono
+    ctx.fillStyle = 'rgba(20, 20, 24, 0.82)';
     ctx.fillRect(sx, startY, slotSize, slotSize);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(sx, startY, slotSize, slotSize);
 
     if (slot.icon) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(slot.icon, sx + 4, startY + 4, slotSize - 8, slotSize - 8);
     } else {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fillStyle = ratio > 0 ? 'rgba(255, 255, 255, 0.45)' : '#ffffff';
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(slot.label, sx + slotSize / 2, startY + slotSize / 2);
     }
+
+    if (ratio > 0) {
+      const darkH = Math.round(slotSize * ratio);
+      ctx.fillStyle = 'rgba(130, 130, 145, 0.82)';
+      ctx.fillRect(sx, startY, slotSize, darkH);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx, startY + darkH - 1, slotSize, 2);
+    }
+    ctx.strokeStyle = ratio > 0 ? 'rgba(180, 180, 190, 0.85)' : '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx, startY, slotSize, slotSize);
   });
 }
 
 function drawControlsOverlay(ctx, game) {
   if (!game.showControlsGuide) return;
 
-  const boxW = 220;
-  const boxH = 224;
+  const boxW = 264;
+  const boxH = 250;
   const boxX = game.width - boxW - 16;
-  const boxY = 54;
+  const boxY = 86;
 
   ctx.fillStyle = 'rgba(20, 20, 24, 0.88)';
   ctx.fillRect(boxX, boxY, boxW, boxH);
@@ -255,7 +281,8 @@ function drawControlsOverlay(ctx, game) {
   const lines = [
     'W / A / S / D - Moverse',
     'E - Interactuar',
-    'Clic izq - Atacar',
+    'Clic izq - Atacar (2s CD)',
+    'Q - Disparar / Mantener: Curar',
     'Tab - Mapa',
     'M - Mutear audio',
     'H - Mostrar/Ocultar guía',
@@ -266,6 +293,7 @@ function drawControlsOverlay(ctx, game) {
     ctx.fillText(txt, boxX + 12, boxY + 40 + i * 26);
   });
 }
+
 
 export function drawGame(ctx, game, assets) {
   if (game.screen === 'menu') {
@@ -368,7 +396,30 @@ export function drawGame(ctx, game, assets) {
   const skipFrameForFlash =
     game.playerHitFlash > 0 && Math.floor(game.playerHitFlash / 2) % 2 === 0;
 
-  if (!skipFrameForFlash) {
+  // Proyectiles blancos lanzados con Q
+  if (game.playerBullets?.length > 0) {
+    game.playerBullets.forEach((pb) => {
+      ctx.fillStyle = '#111111';
+      ctx.fillRect(Math.round(pb.x) - 1, Math.round(pb.y) - 1, pb.size + 2, pb.size + 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(pb.x), Math.round(pb.y), pb.size, pb.size);
+    });
+  }
+
+  // Barra de progreso sobre el personaje mientras mantiene Q para curarse (3 segundos)
+  if (game.qIsHeld && game.qHoldFrames > 0) {
+    const barW = DRAW_SIZE;
+    const barH = 6;
+    const barX = Math.round(game.x);
+    const barY = Math.round(game.y) - 12;
+    const progress = Math.min(1, game.qHoldFrames / HEAL_HOLD_FRAMES);
+
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+    ctx.fillStyle = '#55efc4';
+    ctx.fillRect(barX, barY, Math.round(barW * progress), barH);
+  }
+    if (!skipFrameForFlash) {
     if (assets.cleanSheet) {
       ctx.imageSmoothingEnabled = false;
 
@@ -428,7 +479,22 @@ export function drawGame(ctx, game, assets) {
       drawPixelHeart(ctx, hx, hy, game.playerHp >= halfThreshold);
     }
   }
+  // Barra de 7 cuadros azules de maná debajo de los corazones (mismo tamaño; vacíos en negro)
+  const manaY = 16 + heartSize + 6;
+  for (let i = 0; i < MAX_PLAYER_MANA; i++) {
+    const mx = startHeartsX + i * (heartSize + heartGap);
+    const hasMana = i < (game.playerMana ?? 0);
 
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(mx - 1, manaY - 1, heartSize + 2, heartSize + 2);
+
+    ctx.fillStyle = hasMana ? '#0984e3' : '#000000';
+    ctx.fillRect(mx, manaY, heartSize, heartSize);
+
+    ctx.strokeStyle = hasMana ? '#74b9ff' : '#3a3a44';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(mx + 1, manaY + 1, heartSize - 2, heartSize - 2);
+  }
   if (game.saveNoticeTimer > 0) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
     ctx.fillRect(64, 16, 152, 34);

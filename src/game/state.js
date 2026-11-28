@@ -4,6 +4,7 @@ import {
   DRAW_SIZE,
   DRAW_H,
   MAX_PLAYER_HP,
+  MAX_PLAYER_MANA,
   MAX_ENEMY_HP,
   SAVE_KEY,
 } from './constants';
@@ -52,6 +53,12 @@ export function createInitialGameState() {
     x: spawn.x,
     y: spawn.y,
     playerHp: MAX_PLAYER_HP,
+    playerMana: MAX_PLAYER_MANA,
+    attackCooldown: 0,
+    magicCooldown: 0,
+    qIsHeld: false,
+    qHoldFrames: 0,
+    playerBullets: [],
     playerHitFlash: 0,
 
     visitedRooms: { left: true },
@@ -162,6 +169,12 @@ export function startNewGame(game, setIsPlaying) {
   game.x = spawn.x;
   game.y = spawn.y;
   game.playerHp = MAX_PLAYER_HP;
+  game.playerMana = MAX_PLAYER_MANA;
+  game.attackCooldown = 0;
+  game.magicCooldown = 0;
+  game.qIsHeld = false;
+  game.qHoldFrames = 0;
+  game.playerBullets = [];
   game.playerHitFlash = 0;
   game.dirKey = '1,0';
   game.lastCardinal = 'right';
@@ -201,6 +214,12 @@ export function loadSavedGame(game, setIsPlaying) {
   game.x = Math.min(saved.x ?? spawn.x, Math.max(0, game.width - DRAW_SIZE));
   game.y = Math.min(saved.y ?? spawn.y, Math.max(0, game.height - DRAW_H));
   game.playerHp = MAX_PLAYER_HP;
+  game.playerMana = MAX_PLAYER_MANA;
+  game.attackCooldown = 0;
+  game.magicCooldown = 0;
+  game.qIsHeld = false;
+  game.qHoldFrames = 0;
+  game.playerBullets = [];
   game.playerHitFlash = 0;
   game.dirKey = '0,1';
   game.lastCardinal = 'down';
@@ -231,6 +250,12 @@ export function respawnAtLastCheckpoint(game) {
   game.x = Math.min(cp.x, Math.max(0, game.width - DRAW_SIZE));
   game.y = Math.min(cp.y, Math.max(0, game.height - DRAW_H));
   game.playerHp = MAX_PLAYER_HP;
+  game.playerMana = MAX_PLAYER_MANA;
+  game.attackCooldown = 0;
+  game.magicCooldown = 0;
+  game.qIsHeld = false;
+  game.qHoldFrames = 0;
+  game.playerBullets = [];
   game.playerHitFlash = 0;
   game.dirKey = '0,1';
   game.lastCardinal = 'down';
@@ -257,6 +282,9 @@ export function teleportToRoom(game, targetRoom) {
   game.x = spawn.x;
   game.y = spawn.y - 24;
   game.bullets = [];
+  game.playerBullets = [];
+  game.qIsHeld = false;
+  game.qHoldFrames = 0;
   game.isAttacking = false;
   game.attackFrame = 0;
   game.isMapOpen = false;
