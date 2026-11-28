@@ -7,6 +7,10 @@ import {
   MAX_PLAYER_MANA,
   MAX_ENEMY_HP,
   SAVE_KEY,
+  ROOMS,
+  getMapLayout,
+  getRoomDoors,
+  getHousePortal,
 } from './constants';
 
 export function getCenterSpawn(width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) {
@@ -43,6 +47,7 @@ export function createInitialGameState() {
     width: DEFAULT_WIDTH,
     height: DEFAULT_HEIGHT,
     showControlsGuide: true,
+
     screen: 'menu', // 'menu' | 'playing'
     menuHovered: null,
     menuSelected: 0,
@@ -57,6 +62,7 @@ export function createInitialGameState() {
     magicCooldown: 0,
     qIsHeld: false,
     qHoldFrames: 0,
+    qDidHeal: false,
     playerBullets: [],
     playerHitFlash: 0,
 
@@ -130,7 +136,6 @@ export function createInitialGameState() {
       timer: 0,
     },
 
-    // aquí para futuros implementos de cooldown de ataque y magia (attackCooldown: 0, magicCooldown: 0)
     // aquí para futuros implementos de estado de bloques empujables para puzzles
     // aquí para futuros implementos de estado de interfaz pequeña para ver detalles de cosas
   };
@@ -173,6 +178,7 @@ export function startNewGame(game, setIsPlaying) {
   game.magicCooldown = 0;
   game.qIsHeld = false;
   game.qHoldFrames = 0;
+  game.qDidHeal = false;
   game.playerBullets = [];
   game.playerHitFlash = 0;
   game.dirKey = '1,0';
@@ -218,6 +224,7 @@ export function loadSavedGame(game, setIsPlaying) {
   game.magicCooldown = 0;
   game.qIsHeld = false;
   game.qHoldFrames = 0;
+  game.qDidHeal = false;
   game.playerBullets = [];
   game.playerHitFlash = 0;
   game.dirKey = '0,1';
@@ -254,6 +261,7 @@ export function respawnAtLastCheckpoint(game) {
   game.magicCooldown = 0;
   game.qIsHeld = false;
   game.qHoldFrames = 0;
+  game.qDidHeal = false;
   game.playerBullets = [];
   game.playerHitFlash = 0;
   game.dirKey = '0,1';
@@ -275,22 +283,83 @@ export function respawnAtLastCheckpoint(game) {
 }
 
 export function teleportToRoom(game, targetRoom) {
-  const spawn = getCenterSpawn(game.width, game.height);
+  const originRoom = ROOMS[game.room]?.mapRoom || game.room;
+  const isExitingHouseToSameExterior =
+    Boolean(ROOMS[game.room]?.isInterior) && originRoom === targetRoom;
+
   game.room = targetRoom;
   game.visitedRooms[targetRoom] = true;
-  game.x = spawn.x;
-  game.y = spawn.y - 24;
   game.bullets = [];
   game.playerBullets = [];
   game.qIsHeld = false;
   game.qHoldFrames = 0;
+  game.qDidHeal = false;
   game.isAttacking = false;
   game.attackFrame = 0;
   game.isMapOpen = false;
   game.hoveredMapRoom = null;
 
-  // Al teletransportarse desde el mapa, da unos pasos hacia abajo automáticamente
-  startAutoWalk(game, 0, 1, 14);
+  const maxPosX = game.width - DRAW_SIZE;
+  const maxPosY = game.height - DRAW_H;
+
+  if (isExitingHouseToSameExterior) {
+    // Si estabas dentro de una casa y seleccionas su cuarto exterior, sales por la puerta de la casa
+    const destPortal = getHousePortal(targetRoom, game.width, game.height);
+    if (destPortal) {
+      game.x = Math.round(destPortal.x + destPortal.w / 2 - DRAW_SIZE / 2);
+      game.y = destPortal.y + destPortal.h + 12;
+      startAutoWalk(game, 0, 1, 14);
+    }
+  } else if (originRoom !== targetRoom) {
+    // Elegir la puerta de entrada lógica según la dirección en el mapa desde donde vienes
+    const { rooms: mapRooms } = getMapLayout(game.width, game.height);
+    const fromPos = mapRooms[originRoom];
+    const toPos = mapRooms[targetRoom];
+    const doors = getRoomDoors(targetRoom, game.width, game.height).filter(
+      (d) => !d.lockedFuture
+    );
+
+    let preferredSide = null;
+    if (fromPos && toPos) {
+      const diffX = toPos.x - fromPos.x;
+      const diffY = toPos.y - fromPos.y;
+      if (Math.abs(diffX) >= Math.abs(diffY)) {
+        preferredSide = diffX > 0 ? 'left' : 'right';
+      } else {
+        preferredSide = diffY > 0 ? 'top' : 'bottom';
+      }
+    }
+
+    const entryDoor = doors.find((d) => d.side === preferredSide) || doors[0];
+
+    if (entryDoor) {
+      if (entryDoor.side === 'left') {
+        game.x = 34;
+        game.y = Math.round(game.height / 2 - DRAW_H / 2);
+      } else if (entryDoor.side === 'right') {
+        game.x = maxPosX - 34;
+        game.y = Math.round(game.height / 2 - DRAW_H / 2);
+      } else if (entryDoor.side === 'top') {
+        game.x = Math.round(game.width / 2 - DRAW_SIZE / 2);
+        game.y = 34;
+      } else if (entryDoor.side === 'bottom') {
+        game.x = Math.round(game.width / 2 - DRAW_SIZE / 2);
+        game.y = maxPosY - 34;
+      }
+      startAutoWalk(game, -entryDoor.walkDir[0], -entryDoor.walkDir[1], 14);
+    } else {
+      const spawn = getCenterSpawn(game.width, game.height);
+      game.x = spawn.x;
+      game.y = spawn.y - 24;
+      startAutoWalk(game, 0, 1, 14);
+    }
+  } else {
+    // Si seleccionas el mismo cuarto donde ya estabas
+    const spawn = getCenterSpawn(game.width, game.height);
+    game.x = spawn.x;
+    game.y = spawn.y - 24;
+    startAutoWalk(game, 0, 1, 14);
+  }
 
   if (targetRoom === 'bottom') {
     saveCheckpointAtSouth(game);

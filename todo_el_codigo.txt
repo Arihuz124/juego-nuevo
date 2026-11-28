@@ -321,7 +321,15 @@ body {
 
 ==> App.jsx <==
 import { useEffect, useRef, useState } from 'react';
-import { getMenuButtons, getMapLayout } from './game/constants';
+import {
+  getMenuButtons,
+  getMapLayout,
+  DRAW_SIZE,
+  DRAW_H,
+  ATTACK_COOLDOWN_FRAMES,
+  MAGIC_COOLDOWN_FRAMES,
+  HEAL_HOLD_FRAMES,
+} from './game/constants';
 import { loadGameAssets } from './game/assets';
 import { createAudioManager } from './game/audio';
 import {
@@ -413,11 +421,54 @@ export default function App() {
           advanceDialogue(game);
           return;
         }
-        if (!game.isMapOpen && !game.isAttacking) {
+        if (!game.isMapOpen && !game.isAttacking && game.attackCooldown <= 0) {
           game.isAttacking = true;
           game.attackHasHit = false;
           game.attackFrame = 0;
           game.attackTimer = 0;
+          game.attackCooldown = ATTACK_COOLDOWN_FRAMES;
+        }
+      },
+      startQ: () => {
+        audio.startMusic();
+        if (game.screen !== 'playing' || game.isMapOpen || game.dialogue.active) return;
+        if (!game.qIsHeld) {
+          game.qIsHeld = true;
+          game.qHoldFrames = 0;
+          game.qDidHeal = false;
+        }
+      },
+      releaseQ: () => {
+        if (!game.qIsHeld) return;
+        const wasQuickTap = !game.qDidHeal && game.qHoldFrames < HEAL_HOLD_FRAMES;
+        game.qIsHeld = false;
+        game.qHoldFrames = 0;
+        game.qDidHeal = false;
+
+        if (
+          wasQuickTap &&
+          game.screen === 'playing' &&
+          !game.isMapOpen &&
+          !game.dialogue.active &&
+          game.magicCooldown <= 0 &&
+          game.playerMana > 0
+        ) {
+          game.playerMana -= 1;
+          game.magicCooldown = MAGIC_COOLDOWN_FRAMES;
+
+          const size = 16;
+          const startX = Math.round(game.x + DRAW_SIZE / 2 - size / 2);
+          const startY = Math.round(game.y + DRAW_H / 2 - size / 2);
+          const speed = 7;
+
+          let vx = 0;
+          let vy = speed;
+          if (game.lastCardinal === 'up') { vx = 0; vy = -speed; }
+          else if (game.lastCardinal === 'down') { vx = 0; vy = speed; }
+          else if (game.lastCardinal === 'left') { vx = -speed; vy = 0; }
+          else if (game.lastCardinal === 'right') { vx = speed; vy = 0; }
+
+          game.playerBullets.push({ x: startX, y: startY, vx, vy, size });
         }
       },
       interact: () => {
@@ -509,6 +560,13 @@ export default function App() {
         }
       }
 
+      if (!game.isMapOpen && e.key.toLowerCase() === 'q') {
+        if (!e.repeat) {
+          mobileControlsRef.current?.startQ();
+        }
+        return;
+      }
+      
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
       }
@@ -516,11 +574,18 @@ export default function App() {
     };
 
     const handleKeyUp = (e) => {
+      if (e.key.toLowerCase() === 'q') {
+        mobileControlsRef.current?.releaseQ();
+        return;
+      }
       game.keys[e.key.toLowerCase()] = false;
     };
 
     const handleWindowBlur = () => {
       game.keys = {};
+      game.qIsHeld = false;
+      game.qHoldFrames = 0;
+      game.qDidHeal = false;
     };
 
     const handleMouseMove = (e) => {
@@ -589,11 +654,12 @@ export default function App() {
         return;
       }
 
-      if (!game.isAttacking) {
+      if (!game.isAttacking && game.attackCooldown <= 0) {
         game.isAttacking = true;
         game.attackHasHit = false;
         game.attackFrame = 0;
         game.attackTimer = 0;
+        game.attackCooldown = ATTACK_COOLDOWN_FRAMES;
       }
     };
 
@@ -1041,11 +1107,44 @@ export function createAudioManager() {
 }
 
 ==> combat.js <==
-import { DRAW_SIZE, DRAW_H } from './constants';
-import { rectsOverlap, getPlayerBox } from './physics';
+import { DRAW_SIZE, DRAW_H, MAGIC_PROJECTILE_DAMAGE } from './constants';
+import { rectsOverlap, getPlayerBox, getEnemyBox } from './physics';
 import { respawnAtLastCheckpoint } from './state';
 
 export function updateCombat(game) {
+  // Actualizar proyectiles blancos lanzados por el jugador con Q
+  if (game.playerBullets?.length > 0) {
+    const remainingPlayerBullets = [];
+    for (const pb of game.playerBullets) {
+      pb.x += pb.vx;
+      pb.y += pb.vy;
+
+      const pbBox = { x: pb.x, y: pb.y, w: pb.size, h: pb.size };
+
+      if (
+        game.room === 'top' &&
+        game.northEnemy.hp > 0 &&
+        rectsOverlap(pbBox, getEnemyBox(game))
+      ) {
+        game.northEnemy.hp = Math.max(0, game.northEnemy.hp - MAGIC_PROJECTILE_DAMAGE);
+        game.northEnemy.hitFlash = 10;
+        if (game.northEnemy.hp === 0) {
+          game.bullets = [];
+        }
+        continue;
+      }
+
+      if (
+        pb.x > -pb.size &&
+        pb.x < game.width &&
+        pb.y > -pb.size &&
+        pb.y < game.height
+      ) {
+        remainingPlayerBullets.push(pb);
+      }
+    }
+    game.playerBullets = remainingPlayerBullets;
+  }
   if (game.room !== 'top') return;
 
   const enemy = game.northEnemy;
@@ -1112,9 +1211,13 @@ export const DEFAULT_HEIGHT = typeof window !== 'undefined' ? window.innerHeight
 export const DRAW_SIZE = 64;
 export const DRAW_H = Math.round(DRAW_SIZE * (219 / 172));
 export const SPEED = 4;
-
 export const MAX_PLAYER_HEARTS = 7;
 export const MAX_PLAYER_HP = MAX_PLAYER_HEARTS * 2;
+export const MAX_PLAYER_MANA = 7;
+export const ATTACK_COOLDOWN_FRAMES = 60;  // 1 segundo a 60 FPS
+export const MAGIC_COOLDOWN_FRAMES = 120;  // 2 segundos a 60 FPS
+export const HEAL_HOLD_FRAMES = 180; // 3 segundos a 60 FPS
+export const MAGIC_PROJECTILE_DAMAGE = 3;
 export const MAX_ENEMY_HP = 7;
 export const SAVE_KEY = 'juego_princesa_save_unico';
 
@@ -1187,6 +1290,7 @@ export function getRoomDoors(room, width, height) {
     ],
     far_right: [
       { id: 'far_right_to_right', side: 'left', x: 0, y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'right', walkDir: [-1, 0], connectorId: 'right-far_right' },
+      { id: 'far_right_to_future', side: 'right', x: width - doorH, y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: null, walkDir: [1, 0], lockedFuture: true },
     ],
   };
 
@@ -1276,7 +1380,10 @@ import {
   getPlayerBox,
   getChestBox,
   getNpcBox,
+  getSwitchBox,
+  isDoorUnlocked,
 } from './physics';
+import { getRoomDoors } from './constants';
 
 export function advanceDialogue(game) {
   const currentLine = game.dialogue.lines[game.dialogue.lineIndex] || '';
@@ -1311,6 +1418,24 @@ export function handleInteractionKey(game) {
     return true;
   }
 
+  if (game.room === 'right' && isNear(getPlayerBox(game), getSwitchBox(game))) {
+    game.rightSwitchPressed = !game.rightSwitchPressed;
+    game.dialogue = {
+      active: true,
+      lines: [
+        game.rightSwitchPressed
+          ? 'Presionaste el interruptor. Se escuchÃ³ abrir la puerta de la derecha.'
+          : 'Desactivaste el interruptor. La puerta de la derecha se cerrÃ³.',
+      ],
+      lineIndex: 0,
+      charIndex: 0,
+      timer: 0,
+    };
+    game.keys = {};
+    game.isMoving = false;
+    return true;
+  }
+
   if (game.room === 'left' && isNear(getPlayerBox(game), getNpcBox(game))) {
     game.dialogue = {
       active: true,
@@ -1325,6 +1450,25 @@ export function handleInteractionKey(game) {
     game.keys = {};
     game.isMoving = false;
     return true;
+  }
+  const doors = getRoomDoors(game.room, game.width, game.height);
+  for (const door of doors) {
+    if (!isDoorUnlocked(game, door) && isNear(getPlayerBox(game), door, 24)) {
+      game.dialogue = {
+        active: true,
+        lines: [
+          door.lockedFuture
+            ? 'Este camino aÃºn estÃ¡ sellado para una futura aventura.'
+            : 'La puerta estÃ¡ cerrada con llave. Busca un interruptor para abrirla.',
+        ],
+        lineIndex: 0,
+        charIndex: 0,
+        timer: 0,
+      };
+      game.keys = {};
+      game.isMoving = false;
+      return true;
+    }
   }
 
   // aquÃ­ para futuros implementos de empujar bloques para puzzles
@@ -1390,6 +1534,24 @@ export function getNpcBox(game) {
     h: game.westNpc.h - 22,
   };
 }
+export function getSwitchBox(game) {
+  return {
+    x: game.rightSwitch.x,
+    y: game.rightSwitch.y,
+    w: game.rightSwitch.size,
+    h: game.rightSwitch.size,
+  };
+}
+
+export function isDoorUnlocked(game, door) {
+  if (door.lockedFuture) {
+    return false;
+  }
+  if (door.requiresSwitch && !game.rightSwitchPressed) {
+    return false;
+  }
+  return true;
+}
 
 export function isNear(a, b, margin = 36) {
   return rectsOverlap(a, {
@@ -1406,7 +1568,7 @@ export function hitsRoomObstacle(game, px, py) {
     return rectsOverlap(pBox, getEnemyBox(game));
   }
   if (game.room === 'right') {
-    return rectsOverlap(pBox, getChestBox(game));
+    return rectsOverlap(pBox, getChestBox(game)) || rectsOverlap(pBox, getSwitchBox(game));
   }
   if (game.room === 'left') {
     return rectsOverlap(pBox, getNpcBox(game));
@@ -1439,6 +1601,8 @@ import {
   ATTACK_ANIMS,
   getRoomDoors,
   getHousePortal,
+  MAX_PLAYER_HP,
+  HEAL_HOLD_FRAMES,
 } from './constants';
 import {
   rectsOverlap,
@@ -1451,6 +1615,23 @@ import {
 import { saveCheckpointAtSouth, startAutoWalk } from './state';
 
 export function updatePlayer(game) {
+  if (game.attackCooldown > 0) game.attackCooldown -= 1;
+  if (game.magicCooldown > 0) game.magicCooldown -= 1;
+
+  // CuraciÃ³n al mantener Q por 3 segundos (sin activar cooldown para curar de largo)
+  if (game.qIsHeld) {
+    if (game.playerMana > 0 && game.playerHp < MAX_PLAYER_HP) {
+      game.qHoldFrames += 1;
+      if (game.qHoldFrames >= HEAL_HOLD_FRAMES) {
+        game.playerMana -= 1;
+        game.playerHp = Math.min(MAX_PLAYER_HP, game.playerHp + 2);
+        game.qHoldFrames = 0;
+        game.qDidHeal = true;
+      }
+    } else {
+      game.qHoldFrames = 0;
+    }
+  }
   if (game.isAttacking) {
     const frames = ATTACK_ANIMS[game.lastCardinal] || ATTACK_ANIMS.down;
     game.attackTimer += 1;
@@ -1560,6 +1741,7 @@ export function updatePlayer(game) {
     const targetRoom = housePortal.targetRoom;
     game.room = targetRoom;
     game.bullets = [];
+    game.playerBullets = [];
 
     const destPortal = getHousePortal(targetRoom, game.width, game.height);
     if (housePortal.type === 'enter' && destPortal) {
@@ -1582,6 +1764,7 @@ export function updatePlayer(game) {
     if (rectsOverlap(pBox, door) && isDoorUnlocked(game, door)) {
       game.room = door.targetRoom;
       game.bullets = [];
+      game.playerBullets = [];
       game.visitedRooms[door.targetRoom] = true;
       if (door.connectorId) {
         game.visitedConnectors[door.connectorId] = true;
@@ -1616,6 +1799,10 @@ import {
   DRAW_SIZE,
   DRAW_H,
   MAX_PLAYER_HEARTS,
+  MAX_PLAYER_MANA,
+  ATTACK_COOLDOWN_FRAMES,
+  MAGIC_COOLDOWN_FRAMES,
+  HEAL_HOLD_FRAMES,
   MAX_ENEMY_HP,
   COLS,
   ROWS,
@@ -1709,7 +1896,6 @@ function drawStartMenu(ctx, game) {
   drawButton(menuButtons.newGame, 0, true);
   drawButton(menuButtons.loadGame, 1, hasSave);
 }
-
 function drawMapOverlay(ctx, game) {
   ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
   ctx.fillRect(0, 0, game.width, game.height);
@@ -1813,46 +1999,69 @@ function drawDialogueBox(ctx, game, assets) {
   ctx.fillText(line.trim(), textX, lineY);
 }
 
+// aqui los cambios
 function drawCooldownHud(ctx, game, assets) {
-  // Espacios reservados en la esquina inferior izquierda para los Ã­conos de cooldown (ataque y magia)
+  // Espacios reservados en la esquina inferior izquierda para tus futuras imÃ¡genes de cooldown (ataque y magia)
   const slotSize = 44;
   const gap = 10;
   const startX = 16;
   const startY = game.height - slotSize - 16;
 
   const slots = [
-    { icon: assets.cooldownIcons?.attack, label: 'ATK' },
-    { icon: assets.cooldownIcons?.magic, label: 'MAG' },
+    {
+      icon: assets.cooldownIcons?.attack,
+      label: 'ATK',
+      cooldown: game.attackCooldown || 0,
+      maxCooldown: ATTACK_COOLDOWN_FRAMES,
+    },
+    {
+      icon: assets.cooldownIcons?.magic,
+      label: 'MAG',
+      cooldown: game.magicCooldown || 0,
+      maxCooldown: MAGIC_COOLDOWN_FRAMES,
+    },
   ];
 
   slots.forEach((slot, idx) => {
     const sx = startX + idx * (slotSize + gap);
-    ctx.fillStyle = 'rgba(20, 20, 24, 0.72)';
+    const ratio = Math.max(0, Math.min(1, slot.cooldown / slot.maxCooldown));
+
+    // Fondo normal del Ã­cono
+    ctx.fillStyle = 'rgba(20, 20, 24, 0.82)';
     ctx.fillRect(sx, startY, slotSize, slotSize);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(sx, startY, slotSize, slotSize);
 
     if (slot.icon) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(slot.icon, sx + 4, startY + 4, slotSize - 8, slotSize - 8);
     } else {
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.fillStyle = ratio > 0 ? 'rgba(255, 255, 255, 0.45)' : '#ffffff';
       ctx.font = 'bold 11px monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(slot.label, sx + slotSize / 2, startY + slotSize / 2);
     }
+
+    if (ratio > 0) {
+      const darkH = Math.round(slotSize * ratio);
+      ctx.fillStyle = 'rgba(130, 130, 145, 0.82)';
+      ctx.fillRect(sx, startY, slotSize, darkH);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(sx, startY + darkH - 1, slotSize, 2);
+    }
+    ctx.strokeStyle = ratio > 0 ? 'rgba(180, 180, 190, 0.85)' : '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx, startY, slotSize, slotSize);
   });
 }
 
 function drawControlsOverlay(ctx, game) {
   if (!game.showControlsGuide) return;
 
-  const boxW = 220;
-  const boxH = 224;
+  const boxW = 264;
+  const boxH = 250;
   const boxX = game.width - boxW - 16;
-  const boxY = 54;
+  const boxY = 86;
 
   ctx.fillStyle = 'rgba(20, 20, 24, 0.88)';
   ctx.fillRect(boxX, boxY, boxW, boxH);
@@ -1869,7 +2078,8 @@ function drawControlsOverlay(ctx, game) {
   const lines = [
     'W / A / S / D - Moverse',
     'E - Interactuar',
-    'Clic izq - Atacar',
+    'Clic izq - Atacar (2s CD)',
+    'Q - Disparar / Mantener: Curar',
     'Tab - Mapa',
     'M - Mutear audio',
     'H - Mostrar/Ocultar guÃ­a',
@@ -1880,6 +2090,7 @@ function drawControlsOverlay(ctx, game) {
     ctx.fillText(txt, boxX + 12, boxY + 40 + i * 26);
   });
 }
+
 
 export function drawGame(ctx, game, assets) {
   if (game.screen === 'menu') {
@@ -1953,6 +2164,12 @@ export function drawGame(ctx, game, assets) {
     ctx.fillRect(c.x - 2, c.y - 2, c.size + 4, c.size + 4);
     ctx.fillStyle = c.isOpen ? '#2ecc71' : '#8B4513';
     ctx.fillRect(c.x, c.y, c.size, c.size);
+
+    const sw = game.rightSwitch;
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(sw.x - 2, sw.y - 2, sw.size + 4, sw.size + 4);
+    ctx.fillStyle = game.rightSwitchPressed ? '#00b894' : '#d63031';
+    ctx.fillRect(sw.x, sw.y, sw.size, sw.size);
   }
 
   if (game.room === 'left' && assets.cleanSheet) {
@@ -1976,7 +2193,30 @@ export function drawGame(ctx, game, assets) {
   const skipFrameForFlash =
     game.playerHitFlash > 0 && Math.floor(game.playerHitFlash / 2) % 2 === 0;
 
-  if (!skipFrameForFlash) {
+  // Proyectiles blancos lanzados con Q
+  if (game.playerBullets?.length > 0) {
+    game.playerBullets.forEach((pb) => {
+      ctx.fillStyle = '#111111';
+      ctx.fillRect(Math.round(pb.x) - 1, Math.round(pb.y) - 1, pb.size + 2, pb.size + 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(pb.x), Math.round(pb.y), pb.size, pb.size);
+    });
+  }
+
+  // Barra de progreso sobre el personaje mientras mantiene Q para curarse (3 segundos)
+  if (game.qIsHeld && game.qHoldFrames > 0) {
+    const barW = DRAW_SIZE;
+    const barH = 6;
+    const barX = Math.round(game.x);
+    const barY = Math.round(game.y) - 12;
+    const progress = Math.min(1, game.qHoldFrames / HEAL_HOLD_FRAMES);
+
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(barX - 1, barY - 1, barW + 2, barH + 2);
+    ctx.fillStyle = '#55efc4';
+    ctx.fillRect(barX, barY, Math.round(barW * progress), barH);
+  }
+    if (!skipFrameForFlash) {
     if (assets.cleanSheet) {
       ctx.imageSmoothingEnabled = false;
 
@@ -2036,7 +2276,22 @@ export function drawGame(ctx, game, assets) {
       drawPixelHeart(ctx, hx, hy, game.playerHp >= halfThreshold);
     }
   }
+  // Barra de 7 cuadros azules de manÃ¡ debajo de los corazones (mismo tamaÃ±o; vacÃ­os en negro)
+  const manaY = 16 + heartSize + 6;
+  for (let i = 0; i < MAX_PLAYER_MANA; i++) {
+    const mx = startHeartsX + i * (heartSize + heartGap);
+    const hasMana = i < (game.playerMana ?? 0);
 
+    ctx.fillStyle = '#111111';
+    ctx.fillRect(mx - 1, manaY - 1, heartSize + 2, heartSize + 2);
+
+    ctx.fillStyle = hasMana ? '#0984e3' : '#000000';
+    ctx.fillRect(mx, manaY, heartSize, heartSize);
+
+    ctx.strokeStyle = hasMana ? '#74b9ff' : '#3a3a44';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(mx + 1, manaY + 1, heartSize - 2, heartSize - 2);
+  }
   if (game.saveNoticeTimer > 0) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
     ctx.fillRect(64, 16, 152, 34);
@@ -2068,8 +2323,13 @@ import {
   DRAW_SIZE,
   DRAW_H,
   MAX_PLAYER_HP,
+  MAX_PLAYER_MANA,
   MAX_ENEMY_HP,
   SAVE_KEY,
+  ROOMS,
+  getMapLayout,
+  getRoomDoors,
+  getHousePortal,
 } from './constants';
 
 export function getCenterSpawn(width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) {
@@ -2105,7 +2365,7 @@ export function createInitialGameState() {
   return {
     width: DEFAULT_WIDTH,
     height: DEFAULT_HEIGHT,
-    showControlsGuide: false,
+    showControlsGuide: true,
 
     screen: 'menu', // 'menu' | 'playing'
     menuHovered: null,
@@ -2116,6 +2376,13 @@ export function createInitialGameState() {
     x: spawn.x,
     y: spawn.y,
     playerHp: MAX_PLAYER_HP,
+    playerMana: MAX_PLAYER_MANA,
+    attackCooldown: 0,
+    magicCooldown: 0,
+    qIsHeld: false,
+    qHoldFrames: 0,
+    qDidHeal: false,
+    playerBullets: [],
     playerHitFlash: 0,
 
     visitedRooms: { left: true },
@@ -2188,7 +2455,6 @@ export function createInitialGameState() {
       timer: 0,
     },
 
-    // aquÃ­ para futuros implementos de cooldown de ataque y magia (attackCooldown: 0, magicCooldown: 0)
     // aquÃ­ para futuros implementos de estado de bloques empujables para puzzles
     // aquÃ­ para futuros implementos de estado de interfaz pequeÃ±a para ver detalles de cosas
   };
@@ -2226,6 +2492,13 @@ export function startNewGame(game, setIsPlaying) {
   game.x = spawn.x;
   game.y = spawn.y;
   game.playerHp = MAX_PLAYER_HP;
+  game.playerMana = MAX_PLAYER_MANA;
+  game.attackCooldown = 0;
+  game.magicCooldown = 0;
+  game.qIsHeld = false;
+  game.qHoldFrames = 0;
+  game.qDidHeal = false;
+  game.playerBullets = [];
   game.playerHitFlash = 0;
   game.dirKey = '1,0';
   game.lastCardinal = 'right';
@@ -2265,6 +2538,13 @@ export function loadSavedGame(game, setIsPlaying) {
   game.x = Math.min(saved.x ?? spawn.x, Math.max(0, game.width - DRAW_SIZE));
   game.y = Math.min(saved.y ?? spawn.y, Math.max(0, game.height - DRAW_H));
   game.playerHp = MAX_PLAYER_HP;
+  game.playerMana = MAX_PLAYER_MANA;
+  game.attackCooldown = 0;
+  game.magicCooldown = 0;
+  game.qIsHeld = false;
+  game.qHoldFrames = 0;
+  game.qDidHeal = false;
+  game.playerBullets = [];
   game.playerHitFlash = 0;
   game.dirKey = '0,1';
   game.lastCardinal = 'down';
@@ -2295,6 +2575,13 @@ export function respawnAtLastCheckpoint(game) {
   game.x = Math.min(cp.x, Math.max(0, game.width - DRAW_SIZE));
   game.y = Math.min(cp.y, Math.max(0, game.height - DRAW_H));
   game.playerHp = MAX_PLAYER_HP;
+  game.playerMana = MAX_PLAYER_MANA;
+  game.attackCooldown = 0;
+  game.magicCooldown = 0;
+  game.qIsHeld = false;
+  game.qHoldFrames = 0;
+  game.qDidHeal = false;
+  game.playerBullets = [];
   game.playerHitFlash = 0;
   game.dirKey = '0,1';
   game.lastCardinal = 'down';
@@ -2315,19 +2602,83 @@ export function respawnAtLastCheckpoint(game) {
 }
 
 export function teleportToRoom(game, targetRoom) {
-  const spawn = getCenterSpawn(game.width, game.height);
+  const originRoom = ROOMS[game.room]?.mapRoom || game.room;
+  const isExitingHouseToSameExterior =
+    Boolean(ROOMS[game.room]?.isInterior) && originRoom === targetRoom;
+
   game.room = targetRoom;
   game.visitedRooms[targetRoom] = true;
-  game.x = spawn.x;
-  game.y = spawn.y - 24;
   game.bullets = [];
+  game.playerBullets = [];
+  game.qIsHeld = false;
+  game.qHoldFrames = 0;
+  game.qDidHeal = false;
   game.isAttacking = false;
   game.attackFrame = 0;
   game.isMapOpen = false;
   game.hoveredMapRoom = null;
 
-  // Al teletransportarse desde el mapa, da unos pasos hacia abajo automÃ¡ticamente
-  startAutoWalk(game, 0, 1, 14);
+  const maxPosX = game.width - DRAW_SIZE;
+  const maxPosY = game.height - DRAW_H;
+
+  if (isExitingHouseToSameExterior) {
+    // Si estabas dentro de una casa y seleccionas su cuarto exterior, sales por la puerta de la casa
+    const destPortal = getHousePortal(targetRoom, game.width, game.height);
+    if (destPortal) {
+      game.x = Math.round(destPortal.x + destPortal.w / 2 - DRAW_SIZE / 2);
+      game.y = destPortal.y + destPortal.h + 12;
+      startAutoWalk(game, 0, 1, 14);
+    }
+  } else if (originRoom !== targetRoom) {
+    // Elegir la puerta de entrada lÃ³gica segÃºn la direcciÃ³n en el mapa desde donde vienes
+    const { rooms: mapRooms } = getMapLayout(game.width, game.height);
+    const fromPos = mapRooms[originRoom];
+    const toPos = mapRooms[targetRoom];
+    const doors = getRoomDoors(targetRoom, game.width, game.height).filter(
+      (d) => !d.lockedFuture
+    );
+
+    let preferredSide = null;
+    if (fromPos && toPos) {
+      const diffX = toPos.x - fromPos.x;
+      const diffY = toPos.y - fromPos.y;
+      if (Math.abs(diffX) >= Math.abs(diffY)) {
+        preferredSide = diffX > 0 ? 'left' : 'right';
+      } else {
+        preferredSide = diffY > 0 ? 'top' : 'bottom';
+      }
+    }
+
+    const entryDoor = doors.find((d) => d.side === preferredSide) || doors[0];
+
+    if (entryDoor) {
+      if (entryDoor.side === 'left') {
+        game.x = 34;
+        game.y = Math.round(game.height / 2 - DRAW_H / 2);
+      } else if (entryDoor.side === 'right') {
+        game.x = maxPosX - 34;
+        game.y = Math.round(game.height / 2 - DRAW_H / 2);
+      } else if (entryDoor.side === 'top') {
+        game.x = Math.round(game.width / 2 - DRAW_SIZE / 2);
+        game.y = 34;
+      } else if (entryDoor.side === 'bottom') {
+        game.x = Math.round(game.width / 2 - DRAW_SIZE / 2);
+        game.y = maxPosY - 34;
+      }
+      startAutoWalk(game, -entryDoor.walkDir[0], -entryDoor.walkDir[1], 14);
+    } else {
+      const spawn = getCenterSpawn(game.width, game.height);
+      game.x = spawn.x;
+      game.y = spawn.y - 24;
+      startAutoWalk(game, 0, 1, 14);
+    }
+  } else {
+    // Si seleccionas el mismo cuarto donde ya estabas
+    const spawn = getCenterSpawn(game.width, game.height);
+    game.x = spawn.x;
+    game.y = spawn.y - 24;
+    startAutoWalk(game, 0, 1, 14);
+  }
 
   if (targetRoom === 'bottom') {
     saveCheckpointAtSouth(game);
