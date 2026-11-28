@@ -42,8 +42,7 @@ export function createInitialGameState() {
   return {
     width: DEFAULT_WIDTH,
     height: DEFAULT_HEIGHT,
-    showControlsGuide: false,
-
+    showControlsGuide: true,
     screen: 'menu', // 'menu' | 'playing'
     menuHovered: null,
     menuSelected: 0,
