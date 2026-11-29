@@ -49,3 +49,16 @@ export function getMenuButtons(width, height) {
     loadGame: { x: cx - btnW / 2, y: cy + 12, w: btnW, h: btnH, label: 'Cargar partida' },
   };
 }
+
+export const SFX = {
+  attack:          './assets/audio/sfx/ataque.mp3',
+  magicCast:       './assets/audio/sfx/magia.mp3',
+  heal:            './assets/audio/sfx/curar.mp3',
+  playerHurt:      './assets/audio/sfx/dano.mp3',
+  step:            './assets/audio/sfx/paso.mp3',
+  dialogueDefault: './assets/audio/sfx/voz_npc.mp3',
+  dialogueBoss:    './assets/audio/sfx/voz_jefe.mp3',
+  switchPress:     './assets/audio/sfx/boton.mp3',
+  chestToggle:     './assets/audio/sfx/cofre.mp3',
+  doorLocked:      './assets/audio/sfx/puerta_cerrada.mp3',
+};

@@ -4,8 +4,9 @@ export function createAudioManager() {
   bgMusic.loop = true;
   bgMusic.volume = 0.4;
   let musicStarted = false;
-  let isMuted = false;
-
+  let isMusicMuted = false;
+  let isSfxMuted = false;
+  const sfxCache = new Map();
   return {
     startMusic() {
       if (!musicStarted) {
@@ -25,22 +26,38 @@ export function createAudioManager() {
       bgMusic.pause();
       bgMusic.src = nextSrc;
       bgMusic.currentTime = 0;
-      bgMusic.muted = isMuted;
+      bgMusic.muted = isMusicMuted;
       if (musicStarted) {
         bgMusic.play().catch(() => {});
       }
     },
 
-    playSfx(sfxSrc, volume = 0.6) {
-      if (!sfxSrc || isMuted) return;
-      const sfx = new Audio(sfxSrc);
-      sfx.volume = volume;
-      sfx.play().catch(() => {});
+    playSfx(sfxSrc, { volume = 0.6, pitchRange = 0 } = {}) {
+      if (!sfxSrc || isSfxMuted) return;
+
+      let baseAudio = sfxCache.get(sfxSrc);
+      if (!baseAudio) {
+        baseAudio = new Audio(sfxSrc);
+        baseAudio.preload = 'auto';
+        sfxCache.set(sfxSrc, baseAudio);
+      }
+
+      // Clonar permite solapar sonidos rápidos (pasos o letras de diálogo) sin cortarse entre sí
+      const instance = baseAudio.cloneNode();
+      instance.volume = Math.max(0, Math.min(1, volume));
+      if (pitchRange > 0) {
+        instance.playbackRate = 1 + (Math.random() * 2 - 1) * pitchRange;
+      }
+      instance.play().catch(() => {});
     },
 
     toggleMute() {
-      isMuted = !isMuted;
-      bgMusic.muted = isMuted;
+      isMusicMuted = !isMusicMuted;
+      bgMusic.muted = isMusicMuted;
+    },
+
+    toggleSfxMute() {
+      isSfxMuted = !isSfxMuted;
     },
 
     stopMusic() {

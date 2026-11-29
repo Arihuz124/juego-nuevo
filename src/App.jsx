@@ -7,6 +7,7 @@ import {
   MAGIC_COOLDOWN_FRAMES,
   HEAL_HOLD_FRAMES,
   SPECIAL_ANIMS,
+  SFX,
 } from './game/constants';
 import { getLevelData } from './game/levels';
 import { loadGameAssets } from './game/assets';
@@ -112,6 +113,7 @@ export default function App() {
           game.attackFrame = 0;
           game.attackTimer = 0;
           game.attackCooldown = ATTACK_COOLDOWN_FRAMES;
+          audio.playSfx(SFX.attack, { volume: 0.65 });
         }
       },
       startQ: () => {
@@ -155,7 +157,7 @@ export default function App() {
           else if (game.lastCardinal === 'right') { vx = speed; vy = 0; }
 
           game.playerBullets.push({ x: startX, y: startY, vx, vy, size });
-
+          audio.playSfx(SFX.magicCast, { volume: 0.65 });
           const castFrames = SPECIAL_ANIMS.cast?.[game.lastCardinal];
           if (castFrames) {
             startActionAnim(game, {
@@ -174,7 +176,7 @@ export default function App() {
           return;
         }
         if (!game.isMapOpen) {
-          handleInteractionKey(game);
+          handleInteractionKey(game, audio);
         }
       },
       toggleMap: () => {
@@ -250,7 +252,7 @@ export default function App() {
       }
 
       if (!game.isMapOpen && e.key.toLowerCase() === 'e') {
-        if (handleInteractionKey(game)) {
+        if (handleInteractionKey(game, audio)) {
           return;
         }
       }
@@ -357,6 +359,7 @@ export default function App() {
         game.attackFrame = 0;
         game.attackTimer = 0;
         game.attackCooldown = ATTACK_COOLDOWN_FRAMES;
+        audio.playSfx(SFX.attack, { volume: 0.65 });
       }
     };
 
@@ -382,7 +385,7 @@ export default function App() {
 
       if (game.screen === 'playing' && !game.isMapOpen) {
         if (game.dialogue.active) {
-          updateDialogue(game);
+          updateDialogue(game, audio);
         } else {
           if (game.saveNoticeTimer > 0) game.saveNoticeTimer -= 1;
           if (game.playerHitFlash > 0) game.playerHitFlash -= 1;
@@ -390,9 +393,9 @@ export default function App() {
             if (enemy.hitFlash > 0) enemy.hitFlash -= 1;
           }
 
-          updatePlayer(game);
+          updatePlayer(game, audio);
           updateNpcs(game);
-          updateCombat(game);
+          updateCombat(game, audio);
         }
       }
 

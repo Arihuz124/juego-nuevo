@@ -7,6 +7,7 @@ import {
   SPECIAL_ANIMS,
   MAX_PLAYER_HP,
   HEAL_HOLD_FRAMES,
+  SFX,
 } from './constants';
 import { getLevelData } from './levels';
 import {
@@ -20,7 +21,7 @@ import {
 } from './physics';
 import { saveCheckpoint, startAutoWalk, startActionAnim } from './state';
 
-export function updatePlayer(game) {
+export function updatePlayer(game, audio) {
   if (game.attackCooldown > 0) game.attackCooldown -= 1;
   if (game.magicCooldown > 0) game.magicCooldown -= 1;
 
@@ -53,6 +54,7 @@ export function updatePlayer(game) {
         game.playerHp = Math.min(MAX_PLAYER_HP, game.playerHp + 2);
         game.qHoldFrames = 0;
         game.qDidHeal = true;
+        audio?.playSfx(SFX.heal, { volume: 0.7 });
 
         if (SPECIAL_ANIMS.heal) {
           startActionAnim(game, {
@@ -149,6 +151,9 @@ export function updatePlayer(game) {
     if (game.animTimer >= 8) {
       game.animTimer = 0;
       game.animIndex = (game.animIndex + 1) % 3;
+      if (game.animIndex !== 1) {
+        audio?.playSfx(SFX.step, { volume: 0.3, pitchRange: 0.12 });
+      }
     }
   } else if (!game.isAttacking) {
     game.animIndex = 1;

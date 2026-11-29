@@ -1,8 +1,8 @@
-import { DRAW_SIZE, DRAW_H, MAGIC_PROJECTILE_DAMAGE } from './constants';
+import { DRAW_SIZE, DRAW_H, MAGIC_PROJECTILE_DAMAGE, SFX } from './constants';
 import { rectsOverlap, getPlayerBox, getEntityBox, getRoomEnemies } from './physics';
 import { respawnAtLastCheckpoint } from './state';
 
-export function updateCombat(game) {
+export function updateCombat(game, audio) {
   const activeEnemies = getRoomEnemies(game);
 
   // 1. Actualizar proyectiles blancos lanzados por el jugador con Q
@@ -93,6 +93,7 @@ export function updateCombat(game) {
     if (rectsOverlap(pBox, bBox)) {
       game.playerHp -= b.damage ?? 1;
       game.playerHitFlash = 14;
+      audio?.playSfx(SFX.playerHurt, { volume: 0.7 });
 
       if (game.playerHp <= 0) {
         respawnAtLastCheckpoint(game);

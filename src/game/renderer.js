@@ -287,7 +287,7 @@ function drawControlsOverlay(ctx, game) {
   const lines = [
     'W / A / S / D - Moverse',
     'E - Interactuar',
-    'Clic izq - Atacar (1s CD)',
+    'Clic izq - Atacar',
     'Q - Disparar / Mantener: Curar',
     'Tab - Mapa',
     'M - Mutear audio',
