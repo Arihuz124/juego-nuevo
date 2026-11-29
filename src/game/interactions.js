@@ -1,12 +1,27 @@
 import {
   isNear,
   getPlayerBox,
-  getChestBox,
+  getEntityBox,
   getNpcBox,
-  getSwitchBox,
+  getRoomObjects,
+  getRoomNpcs,
   isDoorUnlocked,
 } from './physics';
-import { getRoomDoors } from './constants';
+import { getLevelData } from './levels';
+
+export function openDialogue(game, { lines, speakerSprite = null, onComplete = null }) {
+  game.dialogue = {
+    active: true,
+    speakerSprite,
+    lines,
+    lineIndex: 0,
+    charIndex: 0,
+    timer: 0,
+    onComplete,
+  };
+  game.keys = {};
+  game.isMoving = false;
+}
 
 export function advanceDialogue(game) {
   const currentLine = game.dialogue.lines[game.dialogue.lineIndex] || '';
@@ -14,8 +29,13 @@ export function advanceDialogue(game) {
 
   game.dialogue.lineIndex += 1;
   if (game.dialogue.lineIndex >= game.dialogue.lines.length) {
+    const callback = game.dialogue.onComplete;
     game.dialogue.active = false;
+    game.dialogue.onComplete = null;
     game.keys = {};
+    if (typeof callback === 'function') {
+      callback(game);
+    }
   } else {
     game.dialogue.charIndex = 0;
     game.dialogue.timer = 0;
@@ -29,73 +49,74 @@ export function updateDialogue(game) {
     if (game.dialogue.timer >= 2) {
       game.dialogue.timer = 0;
       game.dialogue.charIndex += 1;
-      // aquí para futuros implementos de sonido de voz/texto al escribir letra
     }
   }
 }
 
 export function handleInteractionKey(game) {
-  if (game.room === 'right' && isNear(getPlayerBox(game), getChestBox(game))) {
-    game.eastChest.isOpen = !game.eastChest.isOpen;
-    // aquí para futuros implementos de sonido al abrir/cerrar cofre
-    return true;
-  }
+  const pBox = getPlayerBox(game);
 
-  if (game.room === 'right' && isNear(getPlayerBox(game), getSwitchBox(game))) {
-    game.rightSwitchPressed = !game.rightSwitchPressed;
-    game.dialogue = {
-      active: true,
-      lines: [
-        game.rightSwitchPressed
-          ? 'Presionaste el interruptor. Se escuchó abrir la puerta de la derecha.'
-          : 'Desactivaste el interruptor. La puerta de la derecha se cerró.',
-      ],
-      lineIndex: 0,
-      charIndex: 0,
-      timer: 0,
-    };
-    game.keys = {};
-    game.isMoving = false;
-    return true;
-  }
+  // 1. Objetos interactuables de la sala actual (cofres, interruptores, inspecciones)
+  for (const obj of getRoomObjects(game)) {
+    if (!obj.interactive) continue;
+    if (!isNear(pBox, getEntityBox(obj))) continue;
 
-  if (game.room === 'left' && isNear(getPlayerBox(game), getNpcBox(game))) {
-    game.dialogue = {
-      active: true,
-      lines: [
-        'hello world',
-        'perdon fue un chiste, como sea quieres ir a ver mi cuarto?',
-      ],
-      lineIndex: 0,
-      charIndex: 0,
-      timer: 0,
-    };
-    game.keys = {};
-    game.isMoving = false;
-    return true;
-  }
-  const doors = getRoomDoors(game.room, game.width, game.height);
-  for (const door of doors) {
-    if (!isDoorUnlocked(game, door) && isNear(getPlayerBox(game), door, 24)) {
-      game.dialogue = {
-        active: true,
-        lines: [
-          door.lockedFuture
-            ? 'Este camino aún está sellado para una futura aventura.'
-            : 'La puerta está cerrada con llave. Busca un interruptor para abrirla.',
-        ],
-        lineIndex: 0,
-        charIndex: 0,
-        timer: 0,
-      };
-      game.keys = {};
-      game.isMoving = false;
+    if (obj.type === 'chest') {
+      obj.isOpen = !obj.isOpen;
+      return true;
+    }
+
+    if (obj.type === 'switch' && obj.flagKey) {
+      const nextVal = !game.flags[obj.flagKey];
+      game.flags[obj.flagKey] = nextVal;
+      openDialogue(game, {
+        speakerSprite: obj.speakerSprite || null,
+        lines: [nextVal ? obj.onMessage : obj.offMessage],
+      });
+      return true;
+    }
+
+    if (typeof obj.onInteract === 'function') {
+      obj.onInteract(obj, game);
       return true;
     }
   }
 
-  // aquí para futuros implementos de empujar bloques para puzzles
-  // aquí para futuros implementos de abrir/cerrar interfaces pequeñas para ver detalles de cosas
+  // 2. NPCs de la sala actual (con retrato propio y callback opcional al terminar)
+  for (const npc of getRoomNpcs(game)) {
+    if (isNear(pBox, getNpcBox(npc))) {
+      if (typeof npc.onInteract === 'function') {
+        npc.onInteract(npc, game);
+        return true;
+      }
+      if (npc.dialogueLines?.length > 0) {
+        openDialogue(game, {
+          speakerSprite: npc.portrait || npc.sprite || null,
+          lines: npc.dialogueLines,
+          onComplete: npc.onDialogueComplete || null,
+        });
+        return true;
+      }
+    }
+  }
+
+  // 3. Puertas bloqueadas de la sala actual
+  const levelData = getLevelData(game.currentLevel);
+  const doors = levelData.getRoomDoors(game.room, game.width, game.height);
+  for (const door of doors) {
+    if (!isDoorUnlocked(game, door) && isNear(pBox, door, 24)) {
+      openDialogue(game, {
+        speakerSprite: null,
+        lines: [
+          door.lockedMessage ||
+            (door.lockedFuture
+              ? 'Este camino aún está sellado para una futura aventura.'
+              : 'La puerta está cerrada con llave. Busca un interruptor para abrirla.'),
+        ],
+      });
+      return true;
+    }
+  }
 
   return false;
 }

@@ -22,46 +22,50 @@ export function getPlayerBox(game, px = game.x, py = game.y) {
   };
 }
 
-export function getEnemyBox(game) {
+export function getEntityBox(entity) {
+  if (entity.hitbox) {
+    return {
+      x: entity.x + (entity.hitbox.offsetX || 0),
+      y: entity.y + (entity.hitbox.offsetY || 0),
+      w: entity.hitbox.w ?? entity.w,
+      h: entity.hitbox.h ?? entity.h,
+    };
+  }
   return {
-    x: game.northEnemy.x,
-    y: game.northEnemy.y,
-    w: game.northEnemy.size,
-    h: game.northEnemy.size,
+    x: entity.x,
+    y: entity.y,
+    w: entity.w,
+    h: entity.h,
   };
 }
 
-export function getChestBox(game) {
+export function getNpcBox(npc) {
+  if (npc.hitbox) return getEntityBox(npc);
   return {
-    x: game.eastChest.x,
-    y: game.eastChest.y,
-    w: game.eastChest.size,
-    h: game.eastChest.size,
+    x: npc.x + 14,
+    y: npc.y + 16,
+    w: npc.w - 28,
+    h: npc.h - 22,
   };
 }
 
-export function getNpcBox(game) {
-  return {
-    x: game.westNpc.x + 14,
-    y: game.westNpc.y + 16,
-    w: game.westNpc.w - 28,
-    h: game.westNpc.h - 22,
-  };
+export function getRoomEnemies(game) {
+  return (game.enemies || []).filter((e) => e.room === game.room && e.hp > 0);
 }
-export function getSwitchBox(game) {
-  return {
-    x: game.rightSwitch.x,
-    y: game.rightSwitch.y,
-    w: game.rightSwitch.size,
-    h: game.rightSwitch.size,
-  };
+
+export function getRoomNpcs(game) {
+  return (game.npcs || []).filter((n) => n.room === game.room);
+}
+
+export function getRoomObjects(game) {
+  return (game.objects || []).filter((o) => o.room === game.room);
 }
 
 export function isDoorUnlocked(game, door) {
   if (door.lockedFuture) {
     return false;
   }
-  if (door.requiresSwitch && !game.rightSwitchPressed) {
+  if (door.requiresFlag && !game.flags?.[door.requiresFlag]) {
     return false;
   }
   return true;
@@ -78,16 +82,19 @@ export function isNear(a, b, margin = 36) {
 
 export function hitsRoomObstacle(game, px, py) {
   const pBox = getPlayerBox(game, px, py);
-  if (game.room === 'top' && game.northEnemy.hp > 0) {
-    return rectsOverlap(pBox, getEnemyBox(game));
+
+  for (const enemy of getRoomEnemies(game)) {
+    if (rectsOverlap(pBox, getEntityBox(enemy))) return true;
   }
-  if (game.room === 'right') {
-    return rectsOverlap(pBox, getChestBox(game)) || rectsOverlap(pBox, getSwitchBox(game));
+
+  for (const obj of getRoomObjects(game)) {
+    if (obj.solid && rectsOverlap(pBox, getEntityBox(obj))) return true;
   }
-  if (game.room === 'left') {
-    return rectsOverlap(pBox, getNpcBox(game));
+
+  for (const npc of getRoomNpcs(game)) {
+    if (npc.solid !== false && rectsOverlap(pBox, getNpcBox(npc))) return true;
   }
-  // aquí para futuros implementos de colisiones con bloques empujables y paredes de escenarios
+
   return false;
 }
 

@@ -4,26 +4,47 @@ import {
   SPEED,
   WALK_ANIMS,
   ATTACK_ANIMS,
-  getRoomDoors,
-  getHousePortal,
+  SPECIAL_ANIMS,
   MAX_PLAYER_HP,
   HEAL_HOLD_FRAMES,
 } from './constants';
+import { getLevelData } from './levels';
 import {
   rectsOverlap,
   hitsRoomObstacle,
   getSwordHitbox,
-  getEnemyBox,
+  getEntityBox,
+  getRoomEnemies,
   getPlayerBox,
   isDoorUnlocked,
 } from './physics';
-import { saveCheckpointAtSouth, startAutoWalk } from './state';
+import { saveCheckpoint, startAutoWalk, startActionAnim } from './state';
 
 export function updatePlayer(game) {
   if (game.attackCooldown > 0) game.attackCooldown -= 1;
   if (game.magicCooldown > 0) game.magicCooldown -= 1;
 
-  // Curación al mantener Q por 3 segundos (sin activar cooldown para curar de largo)
+  // Actualizar animación especial (poses de jefe, curación o lanzamiento de magia)
+  if (game.actionAnim?.active) {
+    const anim = game.actionAnim;
+    anim.timer += 1;
+    if (anim.timer >= anim.frameDuration) {
+      anim.timer = 0;
+      if (anim.frameIndex < anim.frames.length - 1) {
+        anim.frameIndex += 1;
+      } else if (anim.holdLastFrame > 0) {
+        anim.holdLastFrame -= 1;
+      } else {
+        anim.active = false;
+        const cb = anim.onComplete;
+        anim.onComplete = null;
+        if (typeof cb === 'function') cb(game);
+      }
+    }
+    if (anim.lockMovement) return;
+  }
+
+  // Curación al mantener Q por 3 segundos (sin activar cooldown)
   if (game.qIsHeld) {
     if (game.playerMana > 0 && game.playerHp < MAX_PLAYER_HP) {
       game.qHoldFrames += 1;
@@ -32,29 +53,39 @@ export function updatePlayer(game) {
         game.playerHp = Math.min(MAX_PLAYER_HP, game.playerHp + 2);
         game.qHoldFrames = 0;
         game.qDidHeal = true;
+
+        if (SPECIAL_ANIMS.heal) {
+          startActionAnim(game, {
+            frames: SPECIAL_ANIMS.heal,
+            frameDuration: 5,
+            lockMovement: false,
+          });
+        }
       }
     } else {
       game.qHoldFrames = 0;
     }
   }
+
+  // Ataque con espada contra cualquier enemigo activo en la sala actual
   if (game.isAttacking) {
     const frames = ATTACK_ANIMS[game.lastCardinal] || ATTACK_ANIMS.down;
     game.attackTimer += 1;
 
-    if (
-      !game.attackHasHit &&
-      game.room === 'top' &&
-      game.northEnemy.hp > 0
-    ) {
-      if (rectsOverlap(getSwordHitbox(game), getEnemyBox(game))) {
-        game.attackHasHit = true;
-        game.northEnemy.hp -= 1;
-        game.northEnemy.hitFlash = 10;
-        // aquí para futuros implementos de sonido de golpe con espada
-        if (game.northEnemy.hp <= 0) {
-          game.northEnemy.hp = 0;
-          game.bullets = [];
+    if (!game.attackHasHit) {
+      const swordBox = getSwordHitbox(game);
+      for (const enemy of getRoomEnemies(game)) {
+        if (rectsOverlap(swordBox, getEntityBox(enemy))) {
+          game.attackHasHit = true;
+          enemy.hp = Math.max(0, enemy.hp - 1);
+          enemy.hitFlash = 10;
+          break;
         }
+      }
+
+      if (game.attackHasHit && getRoomEnemies(game).length === 0) {
+        game.bullets = [];
+        game.activeBossMusic = null;
       }
     }
 
@@ -71,7 +102,6 @@ export function updatePlayer(game) {
   let dx = 0;
   let dy = 0;
 
-  // Si está en caminata automática (al entrar/salir de puerta o casa), el personaje se mueve solo
   if (game.autoWalk?.active) {
     dx = game.autoWalk.dx;
     dy = game.autoWalk.dy;
@@ -119,7 +149,6 @@ export function updatePlayer(game) {
     if (game.animTimer >= 8) {
       game.animTimer = 0;
       game.animIndex = (game.animIndex + 1) % 3;
-      // aquí para futuros implementos de sonido de caminata (pasos)
     }
   } else if (!game.isAttacking) {
     game.animIndex = 1;
@@ -129,33 +158,31 @@ export function updatePlayer(game) {
   const maxPosX = game.width - DRAW_SIZE;
   const maxPosY = game.height - DRAW_H;
 
-  // Mantener dentro de los límites de la pantalla (ya no se cruza por todo el borde)
   if (game.x < 0) game.x = 0;
   if (game.x > maxPosX) game.x = maxPosX;
   if (game.y < 0) game.y = 0;
   if (game.y > maxPosY) game.y = maxPosY;
 
-  // Durante la caminata automática no volvemos a disparar portales ni puertas
   if (game.autoWalk?.active) return;
 
+  const levelData = getLevelData(game.currentLevel);
   const pBox = getPlayerBox(game);
 
-  // 1. Revisar entrada o salida de casa (cuadro negro)
-  const housePortal = getHousePortal(game.room, game.width, game.height);
+  // 1. Entrada o salida de casa (cuadro negro)
+  const housePortal = levelData.getHousePortal(game.room, game.width, game.height);
   if (housePortal && rectsOverlap(pBox, housePortal)) {
     const targetRoom = housePortal.targetRoom;
     game.room = targetRoom;
     game.bullets = [];
     game.playerBullets = [];
+    game.activeBossMusic = null;
 
-    const destPortal = getHousePortal(targetRoom, game.width, game.height);
+    const destPortal = levelData.getHousePortal(targetRoom, game.width, game.height);
     if (housePortal.type === 'enter' && destPortal) {
-      // Aparece frente a la salida interior y camina hacia arriba
       game.x = Math.round(destPortal.x + destPortal.w / 2 - DRAW_SIZE / 2);
       game.y = destPortal.y - DRAW_H - 12;
       startAutoWalk(game, 0, -1, 14);
     } else if (housePortal.type === 'exit' && destPortal) {
-      // Aparece frente a la puerta de la casa en el exterior y camina hacia abajo
       game.x = Math.round(destPortal.x + destPortal.w / 2 - DRAW_SIZE / 2);
       game.y = destPortal.y + destPortal.h + 12;
       startAutoWalk(game, 0, 1, 14);
@@ -163,13 +190,14 @@ export function updatePlayer(game) {
     return;
   }
 
-  // 2. Revisar puertas hacia otros cuartos exteriores
-  const doors = getRoomDoors(game.room, game.width, game.height);
+  // 2. Puertas entre cuartos exteriores del nivel
+  const doors = levelData.getRoomDoors(game.room, game.width, game.height);
   for (const door of doors) {
     if (rectsOverlap(pBox, door) && isDoorUnlocked(game, door)) {
       game.room = door.targetRoom;
       game.bullets = [];
       game.playerBullets = [];
+      game.activeBossMusic = null;
       game.visitedRooms[door.targetRoom] = true;
       if (door.connectorId) {
         game.visitedConnectors[door.connectorId] = true;
@@ -189,8 +217,8 @@ export function updatePlayer(game) {
         game.y = 34;
       }
 
-      if (door.targetRoom === 'bottom') {
-        saveCheckpointAtSouth(game);
+      if (door.targetRoom === levelData.checkpointRoom) {
+        saveCheckpoint(game);
       }
 
       startAutoWalk(game, door.walkDir[0], door.walkDir[1], 14);

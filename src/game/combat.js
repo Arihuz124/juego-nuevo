@@ -1,9 +1,11 @@
 import { DRAW_SIZE, DRAW_H, MAGIC_PROJECTILE_DAMAGE } from './constants';
-import { rectsOverlap, getPlayerBox, getEnemyBox } from './physics';
+import { rectsOverlap, getPlayerBox, getEntityBox, getRoomEnemies } from './physics';
 import { respawnAtLastCheckpoint } from './state';
 
 export function updateCombat(game) {
-  // Actualizar proyectiles blancos lanzados por el jugador con Q
+  const activeEnemies = getRoomEnemies(game);
+
+  // 1. Actualizar proyectiles blancos lanzados por el jugador con Q
   if (game.playerBullets?.length > 0) {
     const remainingPlayerBullets = [];
     for (const pb of game.playerBullets) {
@@ -11,16 +13,21 @@ export function updateCombat(game) {
       pb.y += pb.vy;
 
       const pbBox = { x: pb.x, y: pb.y, w: pb.size, h: pb.size };
+      let hitEnemy = false;
 
-      if (
-        game.room === 'top' &&
-        game.northEnemy.hp > 0 &&
-        rectsOverlap(pbBox, getEnemyBox(game))
-      ) {
-        game.northEnemy.hp = Math.max(0, game.northEnemy.hp - MAGIC_PROJECTILE_DAMAGE);
-        game.northEnemy.hitFlash = 10;
-        if (game.northEnemy.hp === 0) {
+      for (const enemy of activeEnemies) {
+        if (rectsOverlap(pbBox, getEntityBox(enemy))) {
+          enemy.hp = Math.max(0, enemy.hp - MAGIC_PROJECTILE_DAMAGE);
+          enemy.hitFlash = 10;
+          hitEnemy = true;
+          break;
+        }
+      }
+
+      if (hitEnemy) {
+        if (getRoomEnemies(game).length === 0) {
           game.bullets = [];
+          game.activeBossMusic = null;
         }
         continue;
       }
@@ -36,22 +43,29 @@ export function updateCombat(game) {
     }
     game.playerBullets = remainingPlayerBullets;
   }
-  if (game.room !== 'top') return;
 
-  const enemy = game.northEnemy;
+  // 2. Actualizar disparos/patrones de enemigos y jefes activos en la sala actual
+  for (const enemy of activeEnemies) {
+    if (enemy.active === false) continue;
 
-  if (enemy.hp > 0) {
-    enemy.shootTimer += 1;
-    if (enemy.shootTimer >= 70) {
+    if (typeof enemy.onAttackPattern === 'function') {
+      enemy.onAttackPattern(enemy, game);
+      continue;
+    }
+
+    const interval = enemy.shootInterval ?? 70;
+    enemy.shootTimer = (enemy.shootTimer || 0) + 1;
+
+    if (enemy.shootTimer >= interval) {
       enemy.shootTimer = 0;
-      const bulletSize = 20;
-      const startX = enemy.x + enemy.size / 2 - bulletSize / 2;
-      const startY = enemy.y + enemy.size / 2 - bulletSize / 2;
+      const bulletSize = enemy.bulletSize ?? 20;
+      const startX = enemy.x + enemy.w / 2 - bulletSize / 2;
+      const startY = enemy.y + enemy.h / 2 - bulletSize / 2;
 
       const targetX = game.x + DRAW_SIZE / 2 - bulletSize / 2;
       const targetY = game.y + DRAW_H / 2 - bulletSize / 2;
       const angle = Math.atan2(targetY - startY, targetX - startX);
-      const bulletSpeed = 5;
+      const bulletSpeed = enemy.bulletSpeed ?? 5;
 
       game.bullets.push({
         x: startX,
@@ -59,9 +73,13 @@ export function updateCombat(game) {
         vx: Math.cos(angle) * bulletSpeed,
         vy: Math.sin(angle) * bulletSpeed,
         size: bulletSize,
+        damage: enemy.damage ?? 1,
       });
     }
   }
+
+  // 3. Colisión de proyectiles enemigos contra el jugador
+  if (game.bullets.length === 0) return;
 
   const pBox = getPlayerBox(game);
   const remainingBullets = [];
@@ -73,9 +91,8 @@ export function updateCombat(game) {
     const bBox = { x: b.x, y: b.y, w: b.size, h: b.size };
 
     if (rectsOverlap(pBox, bBox)) {
-      game.playerHp -= 1;
+      game.playerHp -= b.damage ?? 1;
       game.playerHitFlash = 14;
-      // aquí para futuros implementos de sonido de daño recibido
 
       if (game.playerHp <= 0) {
         respawnAtLastCheckpoint(game);
@@ -92,6 +109,4 @@ export function updateCombat(game) {
   }
 
   game.bullets = remainingBullets;
-
-  // aquí para futuros implementos de jefes con múltiples fases y patrones de ataque
 }

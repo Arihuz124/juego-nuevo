@@ -1,4 +1,10 @@
+import { getRoomNpcs } from './physics';
+
 export function updateNpcs(game) {
-  // aquí se gestionan los NPCs actuales (game.westNpc)
-  // aquí para futuros implementos de movimiento autónomo y animaciones de NPCs
+  const roomNpcs = getRoomNpcs(game);
+  for (const npc of roomNpcs) {
+    if (typeof npc.onUpdate === 'function') {
+      npc.onUpdate(npc, game);
+    }
+  }
 }

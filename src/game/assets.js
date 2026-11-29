@@ -1,4 +1,5 @@
-import { COLS, ROWS, ROOMS } from './constants';
+import { COLS, ROWS } from './constants';
+import { LEVELS } from './levels';
 
 function removeExteriorBlack(img) {
   const offCanvas = document.createElement('canvas');
@@ -71,50 +72,65 @@ export function loadGameAssets() {
     heartFull: null,
     heartHalf: null,
     heartEmpty: null,
-    backgrounds: {},
+    manaFull: null,
+    manaEmpty: null,
+    slotFrame: null,
+    backgrounds: {}, // clave: `${levelId}:${roomKey}`
     cooldownIcons: {
-      attack: null, // aquí para futura imagen de cooldown de ataque (ej. './assets/ui/cd_ataque.png')
-      magic: null,  // aquí para futura imagen de cooldown de magia (ej. './assets/ui/cd_magia.png')
+      attack: null,
+      magic: null,
     },
-    // aquí para futuros implementos de sprites de NPCs animados (npcs: {})
-    // aquí para futuros implementos de sprites de jefes y sus ataques (bosses: {})
-    // aquí para futuros implementos de sprites de objetos interactuables y bloques (objects: {})
+    npcs: {},
+    bosses: {},
+    objects: {},
   };
 
-  const rawImg = new Image();
-  rawImg.src = './assets/sprites/player/sprites.jpg';
-  rawImg.onload = () => {
-    assets.cleanSheet = removeExteriorBlack(rawImg);
-  };
-
-  const mapImg = new Image();
-  mapImg.src = './assets/ui/mapa.png';
-  mapImg.onload = () => {
-    assets.mapImg = mapImg;
-  };
-
-  const loadUiImage = (src, onLoad) => {
+  const loadImage = (src, onLoad) => {
     const img = new Image();
     img.src = src;
     img.onload = () => onLoad(img);
   };
 
-  loadUiImage('./assets/ui/corazon.png', (img) => {
-    assets.heartFull = img;
-  });
-  loadUiImage('./assets/ui/corazonmedio.png', (img) => {
-    assets.heartHalf = img;
-  });
-  loadUiImage('./assets/ui/corazonvacio.png', (img) => {
-    assets.heartEmpty = img;
+  loadImage('./assets/sprites/player/sprites.jpg', (rawImg) => {
+    assets.cleanSheet = removeExteriorBlack(rawImg);
   });
 
-  // Carga automática de paisajes para cada sala definida en ROOMS
-  for (const [roomKey, roomData] of Object.entries(ROOMS)) {
-    if (roomData.bgSrc) {
-      loadUiImage(roomData.bgSrc, (img) => {
-        assets.backgrounds[roomKey] = img;
-      });
+  loadImage('./assets/ui/mapa.png', (img) => {
+    assets.mapImg = img;
+  });
+
+  loadImage('./assets/ui/corazon.png', (img) => {
+    assets.heartFull = img;
+  });
+  loadImage('./assets/ui/corazonmedio.png', (img) => {
+    assets.heartHalf = img;
+  });
+  loadImage('./assets/ui/corazonvacio.png', (img) => {
+    assets.heartEmpty = img;
+  });
+  loadImage('./assets/ui/mana.png', (img) => {
+    assets.manaFull = img;
+  });
+  loadImage('./assets/ui/manavacio.png', (img) => {
+    assets.manaEmpty = img;
+  });
+  loadImage('./assets/ui/marco.png', (img) => {
+    assets.slotFrame = img;
+  });
+  loadImage('./assets/ui/baculo.png', (img) => {
+    assets.cooldownIcons.attack = img;
+  });
+  loadImage('./assets/ui/libro.png', (img) => {
+    assets.cooldownIcons.magic = img;
+  });
+  // Carga automática de fondos de todos los niveles registrados
+  for (const [levelId, levelData] of Object.entries(LEVELS)) {
+    for (const [roomKey, roomData] of Object.entries(levelData.rooms)) {
+      if (roomData.bgSrc) {
+        loadImage(roomData.bgSrc, (img) => {
+          assets.backgrounds[`${levelId}:${roomKey}`] = img;
+        });
+      }
     }
   }
 

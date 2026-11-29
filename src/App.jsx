@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   getMenuButtons,
-  getMapLayout,
   DRAW_SIZE,
   DRAW_H,
   ATTACK_COOLDOWN_FRAMES,
   MAGIC_COOLDOWN_FRAMES,
   HEAL_HOLD_FRAMES,
+  SPECIAL_ANIMS,
 } from './game/constants';
+import { getLevelData } from './game/levels';
 import { loadGameAssets } from './game/assets';
 import { createAudioManager } from './game/audio';
 import {
@@ -18,6 +19,7 @@ import {
   teleportToRoom,
   returnToMenu,
   resizeGameScreen,
+  startActionAnim,
 } from './game/state';
 import { pointInRect } from './game/physics';
 import { updatePlayer } from './game/player';
@@ -99,7 +101,12 @@ export default function App() {
           advanceDialogue(game);
           return;
         }
-        if (!game.isMapOpen && !game.isAttacking && game.attackCooldown <= 0) {
+        if (
+          !game.isMapOpen &&
+          !game.isAttacking &&
+          !game.actionAnim?.active &&
+          game.attackCooldown <= 0
+        ) {
           game.isAttacking = true;
           game.attackHasHit = false;
           game.attackFrame = 0;
@@ -128,6 +135,7 @@ export default function App() {
           game.screen === 'playing' &&
           !game.isMapOpen &&
           !game.dialogue.active &&
+          !game.actionAnim?.active &&
           game.magicCooldown <= 0 &&
           game.playerMana > 0
         ) {
@@ -147,6 +155,15 @@ export default function App() {
           else if (game.lastCardinal === 'right') { vx = speed; vy = 0; }
 
           game.playerBullets.push({ x: startX, y: startY, vx, vy, size });
+
+          const castFrames = SPECIAL_ANIMS.cast?.[game.lastCardinal];
+          if (castFrames) {
+            startActionAnim(game, {
+              frames: castFrames,
+              frameDuration: 5,
+              lockMovement: false,
+            });
+          }
         }
       },
       interact: () => {
@@ -244,7 +261,7 @@ export default function App() {
         }
         return;
       }
-      
+
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
         e.preventDefault();
       }
@@ -288,7 +305,8 @@ export default function App() {
         return;
       }
 
-      const { rooms: mapRooms } = getMapLayout(game.width, game.height);
+      const levelData = getLevelData(game.currentLevel);
+      const { rooms: mapRooms } = levelData.getMapLayout(game.width, game.height);
       let found = null;
       for (const [roomKey, rect] of Object.entries(mapRooms)) {
         if (game.visitedRooms?.[roomKey] && pointInRect(mx, my, rect)) {
@@ -322,7 +340,8 @@ export default function App() {
       }
 
       if (game.isMapOpen) {
-        const { rooms: mapRooms } = getMapLayout(game.width, game.height);
+        const levelData = getLevelData(game.currentLevel);
+        const { rooms: mapRooms } = levelData.getMapLayout(game.width, game.height);
         for (const [roomKey, rect] of Object.entries(mapRooms)) {
           if (game.visitedRooms?.[roomKey] && pointInRect(mx, my, rect)) {
             teleportToRoom(game, roomKey);
@@ -332,7 +351,7 @@ export default function App() {
         return;
       }
 
-      if (!game.isAttacking && game.attackCooldown <= 0) {
+      if (!game.isAttacking && !game.actionAnim?.active && game.attackCooldown <= 0) {
         game.isAttacking = true;
         game.attackHasHit = false;
         game.attackFrame = 0;
@@ -350,13 +369,26 @@ export default function App() {
     let animationFrameId;
 
     const loop = () => {
+      const levelData = getLevelData(game.currentLevel);
+
+      // Sincronizar música contextual (jefe activo > música de la sala > música por defecto del nivel)
+      if (game.screen === 'playing') {
+        const roomMusic = levelData.rooms[game.room]?.music || levelData.defaultMusic;
+        const desiredMusic = game.activeBossMusic || roomMusic;
+        if (desiredMusic) {
+          audio.changeMusic(desiredMusic);
+        }
+      }
+
       if (game.screen === 'playing' && !game.isMapOpen) {
         if (game.dialogue.active) {
           updateDialogue(game);
         } else {
           if (game.saveNoticeTimer > 0) game.saveNoticeTimer -= 1;
           if (game.playerHitFlash > 0) game.playerHitFlash -= 1;
-          if (game.northEnemy.hitFlash > 0) game.northEnemy.hitFlash -= 1;
+          for (const enemy of game.enemies) {
+            if (enemy.hitFlash > 0) enemy.hitFlash -= 1;
+          }
 
           updatePlayer(game);
           updateNpcs(game);
@@ -436,7 +468,6 @@ export default function App() {
     touchAction: 'none',
   };
 
-  //BLOQUEO DE CLICCK derecho
   useEffect(() => {
     const bloquearClicDerecho = (e) => {
       if (e.button === 2) {
@@ -455,7 +486,6 @@ export default function App() {
 
     return () => {
       document.removeEventListener('mousedown', bloquearClicDerecho, true);
-      //document.removeEventListener('contextmenu', bloquearMenuContextual, true);
     };
   }, []);
 
@@ -475,7 +505,6 @@ export default function App() {
         WebkitTouchCallout: 'none',
       }}
     >
-      {/* Pantalla completa del juego */}
       <canvas
         ref={canvasRef}
         width={viewport.width}
@@ -490,7 +519,6 @@ export default function App() {
         }}
       />
 
-      {/* Botones flotantes superiores izquierdos encima del juego */}
       {isPlaying && (
         <div
           style={{
@@ -547,7 +575,6 @@ export default function App() {
         </div>
       )}
 
-      {/* Controles táctiles flotantes en celular */}
       {isMobile && isPlaying && (
         <>
           <div

@@ -1,11 +1,10 @@
 export function createAudioManager() {
-  const bgMusic = new Audio('./assets/audio/music/song.mp3');
+  let currentTrackSrc = './assets/audio/music/song.mp3';
+  const bgMusic = new Audio(currentTrackSrc);
   bgMusic.loop = true;
   bgMusic.volume = 0.4;
   let musicStarted = false;
-
-  // aquí para futuros implementos de música dinámica por escenario o combate de jefe
-  // aquí para futuros implementos de efectos de sonido (caminatas, ataques, diálogos, empujar bloques)
+  let isMuted = false;
 
   return {
     startMusic() {
@@ -18,12 +17,34 @@ export function createAudioManager() {
           .catch(() => {});
       }
     },
-    toggleMute() {
-      bgMusic.muted = !bgMusic.muted;
+
+    // Cambia la música solo si la nueva pista es distinta (evita reinicios entre cuartos con misma canción)
+    changeMusic(nextSrc) {
+      if (!nextSrc || nextSrc === currentTrackSrc) return;
+      currentTrackSrc = nextSrc;
+      bgMusic.pause();
+      bgMusic.src = nextSrc;
+      bgMusic.currentTime = 0;
+      bgMusic.muted = isMuted;
+      if (musicStarted) {
+        bgMusic.play().catch(() => {});
+      }
     },
+
+    playSfx(sfxSrc, volume = 0.6) {
+      if (!sfxSrc || isMuted) return;
+      const sfx = new Audio(sfxSrc);
+      sfx.volume = volume;
+      sfx.play().catch(() => {});
+    },
+
+    toggleMute() {
+      isMuted = !isMuted;
+      bgMusic.muted = isMuted;
+    },
+
     stopMusic() {
       bgMusic.pause();
     },
-    // aquí para futuros implementos de métodos playSfx(nombre) y changeMusic(pista)
   };
 }

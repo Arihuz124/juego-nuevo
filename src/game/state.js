@@ -5,13 +5,9 @@ import {
   DRAW_H,
   MAX_PLAYER_HP,
   MAX_PLAYER_MANA,
-  MAX_ENEMY_HP,
   SAVE_KEY,
-  ROOMS,
-  getMapLayout,
-  getRoomDoors,
-  getHousePortal,
 } from './constants';
+import { DEFAULT_LEVEL_ID, getLevelData } from './levels';
 
 export function getCenterSpawn(width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) {
   return {
@@ -40,8 +36,44 @@ export function writeSavedGame(data) {
   }
 }
 
+function serializeLevelSnapshot(game) {
+  return {
+    flags: { ...game.flags },
+    visitedRooms: { ...game.visitedRooms },
+    visitedConnectors: { ...game.visitedConnectors },
+    enemies: game.enemies.map((e) => ({ id: e.id, hp: e.hp })),
+    objects: game.objects.map((o) => ({ id: o.id, isOpen: Boolean(o.isOpen) })),
+  };
+}
+
+function applyLevelSnapshot(game, levelData, snapshot) {
+  const initial = levelData.createInitialEntities(game.width, game.height);
+  game.flags = { ...initial.flags, ...(snapshot?.flags || {}) };
+
+  game.enemies = initial.enemies.map((e) => {
+    const savedEnemy = snapshot?.enemies?.find((se) => se.id === e.id);
+    return savedEnemy ? { ...e, hp: savedEnemy.hp } : e;
+  });
+
+  game.npcs = initial.npcs;
+
+  game.objects = initial.objects.map((o) => {
+    const savedObj = snapshot?.objects?.find((so) => so.id === o.id);
+    return savedObj ? { ...o, isOpen: savedObj.isOpen } : o;
+  });
+
+  game.visitedRooms = snapshot?.visitedRooms
+    ? { ...snapshot.visitedRooms }
+    : { [levelData.startRoom]: true };
+  game.visitedConnectors = snapshot?.visitedConnectors
+    ? { ...snapshot.visitedConnectors }
+    : {};
+}
+
 export function createInitialGameState() {
   const spawn = getCenterSpawn(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+  const levelData = getLevelData(DEFAULT_LEVEL_ID);
+  const initialEntities = levelData.createInitialEntities(DEFAULT_WIDTH, DEFAULT_HEIGHT);
 
   return {
     width: DEFAULT_WIDTH,
@@ -53,7 +85,9 @@ export function createInitialGameState() {
     menuSelected: 0,
     saveNoticeTimer: 0,
 
-    room: 'left',
+    currentLevel: levelData.id,
+    levelStates: {},
+    room: levelData.startRoom,
     x: spawn.x,
     y: spawn.y,
     playerHp: MAX_PLAYER_HP,
@@ -66,9 +100,16 @@ export function createInitialGameState() {
     playerBullets: [],
     playerHitFlash: 0,
 
-    visitedRooms: { left: true },
+    activeBossMusic: null,
+
+    visitedRooms: { [levelData.startRoom]: true },
     visitedConnectors: {},
-    rightSwitchPressed: false,
+    flags: initialEntities.flags,
+    enemies: initialEntities.enemies,
+    npcs: initialEntities.npcs,
+    objects: initialEntities.objects,
+    bullets: [],
+
     autoWalk: {
       active: false,
       dx: 0,
@@ -76,19 +117,32 @@ export function createInitialGameState() {
       frames: 0,
     },
 
+    // Ranura genérica para animaciones especiales (curar, lanzar magia, pose de espada con jefe)
+    actionAnim: {
+      active: false,
+      frames: [],
+      frameIndex: 0,
+      timer: 0,
+      frameDuration: 6,
+      lockMovement: true,
+      holdLastFrame: 0,
+      onComplete: null,
+    },
+
     checkpoint: {
-      room: 'left',
+      levelId: levelData.id,
+      room: levelData.startRoom,
       x: spawn.x,
       y: spawn.y,
-      northEnemyHp: MAX_ENEMY_HP,
-      rightSwitchPressed: false,
+      snapshot: null,
+      levelStates: {},
     },
 
     isMapOpen: false,
     hoveredMapRoom: null,
     keys: {},
-    dirKey: '0,1',
-    lastCardinal: 'down',
+    dirKey: levelData.startDirKey || '0,1',
+    lastCardinal: levelData.startCardinal || 'down',
     animIndex: 1,
     animTimer: 0,
     isMoving: false,
@@ -97,47 +151,15 @@ export function createInitialGameState() {
     attackFrame: 0,
     attackTimer: 0,
 
-    northEnemy: {
-      x: Math.round(DEFAULT_WIDTH / 2 - DRAW_SIZE / 2),
-      y: 55,
-      size: DRAW_SIZE,
-      hp: MAX_ENEMY_HP,
-      hitFlash: 0,
-      shootTimer: 0,
-    },
-    bullets: [],
-
-    eastChest: {
-      x: Math.round(DEFAULT_WIDTH * 0.68),
-      y: Math.round(DEFAULT_HEIGHT / 2 - 24),
-      size: 48,
-      isOpen: false,
-    },
-
-    rightSwitch: {
-      x: Math.round(DEFAULT_WIDTH * 0.52),
-      y: Math.round(DEFAULT_HEIGHT * 0.28),
-      size: 36,
-    },
-
-    westNpc: {
-      x: Math.round(DEFAULT_WIDTH * 0.22),
-      y: Math.round(DEFAULT_HEIGHT / 2 - DRAW_H / 2),
-      w: DRAW_SIZE,
-      h: DRAW_H,
-      sprite: [4, 0],
-    },
-
     dialogue: {
       active: false,
+      speakerSprite: null,
       lines: [],
       lineIndex: 0,
       charIndex: 0,
       timer: 0,
+      onComplete: null,
     },
-
-    // aquí para futuros implementos de estado de bloques empujables para puzzles
-    // aquí para futuros implementos de estado de interfaz pequeña para ver detalles de cosas
   };
 }
 
@@ -152,24 +174,86 @@ export function startAutoWalk(game, dx, dy, frames = 16) {
   };
 }
 
-export function saveCheckpointAtSouth(game) {
+export function startActionAnim(
+  game,
+  {
+    frames,
+    frameDuration = 6,
+    lockMovement = true,
+    holdLastFrame = 0,
+    onComplete = null,
+  }
+) {
+  if (!frames || frames.length === 0) {
+    if (typeof onComplete === 'function') onComplete(game);
+    return;
+  }
+  game.keys = {};
+  game.isMoving = false;
+  game.actionAnim = {
+    active: true,
+    frames,
+    frameIndex: 0,
+    timer: 0,
+    frameDuration,
+    lockMovement,
+    holdLastFrame,
+    onComplete,
+  };
+}
+
+export function saveCheckpoint(game) {
+  const snapshot = serializeLevelSnapshot(game);
+  const allLevelStates = {
+    ...game.levelStates,
+    [game.currentLevel]: snapshot,
+  };
+  game.levelStates = allLevelStates;
+
   const saveData = {
-    room: 'bottom',
+    levelId: game.currentLevel,
+    room: game.room,
     x: game.x,
     y: game.y,
-    northEnemyHp: game.northEnemy.hp,
-    rightSwitchPressed: game.rightSwitchPressed,
-    visitedRooms: { ...game.visitedRooms },
-    visitedConnectors: { ...game.visitedConnectors },
+    snapshot,
+    levelStates: allLevelStates,
   };
   writeSavedGame(saveData);
-  game.checkpoint = { ...saveData };
+  game.checkpoint = saveData;
   game.saveNoticeTimer = 90;
 }
 
-export function startNewGame(game, setIsPlaying) {
+export function switchLevel(game, nextLevelId, targetRoom = null) {
+  const nextLevel = getLevelData(nextLevelId);
+  game.levelStates[game.currentLevel] = serializeLevelSnapshot(game);
+
+  game.currentLevel = nextLevel.id;
+  game.room = targetRoom || nextLevel.startRoom;
+  game.bullets = [];
+  game.playerBullets = [];
+  game.activeBossMusic = null;
+  game.isMapOpen = false;
+  game.dialogue.active = false;
+
+  const savedSnapshot = game.levelStates[nextLevel.id] || null;
+  applyLevelSnapshot(game, nextLevel, savedSnapshot);
+  game.visitedRooms[game.room] = true;
+
   const spawn = getCenterSpawn(game.width, game.height);
-  game.room = 'left';
+  game.x = spawn.x;
+  game.y = spawn.y;
+
+  const [wdx, wdy] = nextLevel.startWalkDir || [1, 0];
+  startAutoWalk(game, wdx, wdy, 14);
+}
+
+export function startNewGame(game, setIsPlaying) {
+  const levelData = getLevelData(DEFAULT_LEVEL_ID);
+  const spawn = getCenterSpawn(game.width, game.height);
+
+  game.currentLevel = levelData.id;
+  game.levelStates = {};
+  game.room = levelData.startRoom;
   game.x = spawn.x;
   game.y = spawn.y;
   game.playerHp = MAX_PLAYER_HP;
@@ -181,40 +265,46 @@ export function startNewGame(game, setIsPlaying) {
   game.qDidHeal = false;
   game.playerBullets = [];
   game.playerHitFlash = 0;
-  game.dirKey = '1,0';
-  game.lastCardinal = 'right';
+  game.activeBossMusic = null;
+  game.dirKey = levelData.startDirKey || '1,0';
+  game.lastCardinal = levelData.startCardinal || 'right';
   game.isAttacking = false;
   game.attackHasHit = false;
   game.attackFrame = 0;
   game.attackTimer = 0;
+  game.actionAnim.active = false;
   game.isMapOpen = false;
   game.dialogue.active = false;
   game.keys = {};
   game.bullets = [];
-  game.northEnemy.hp = MAX_ENEMY_HP;
-  game.northEnemy.hitFlash = 0;
-  game.northEnemy.shootTimer = 0;
-  game.eastChest.isOpen = false;
-  game.rightSwitchPressed = false;
-  game.visitedRooms = { left: true };
-  game.visitedConnectors = {};
+
+  applyLevelSnapshot(game, levelData, null);
+
   game.checkpoint = {
-    room: 'left',
+    levelId: levelData.id,
+    room: levelData.startRoom,
     x: spawn.x,
     y: spawn.y,
-    northEnemyHp: MAX_ENEMY_HP,
-    rightSwitchPressed: false,
+    snapshot: serializeLevelSnapshot(game),
+    levelStates: {},
   };
+
   game.screen = 'playing';
   setIsPlaying(true);
-  startAutoWalk(game, 1, 0, 14);
+  const [wdx, wdy] = levelData.startWalkDir || [1, 0];
+  startAutoWalk(game, wdx, wdy, 14);
 }
 
 export function loadSavedGame(game, setIsPlaying) {
   const saved = readSavedGame();
   if (!saved) return;
 
+  const levelId = saved.levelId || DEFAULT_LEVEL_ID;
+  const levelData = getLevelData(levelId);
   const spawn = getCenterSpawn(game.width, game.height);
+
+  game.currentLevel = levelData.id;
+  game.levelStates = saved.levelStates || {};
   game.room = saved.room;
   game.x = Math.min(saved.x ?? spawn.x, Math.max(0, game.width - DRAW_SIZE));
   game.y = Math.min(saved.y ?? spawn.y, Math.max(0, game.height - DRAW_H));
@@ -227,23 +317,22 @@ export function loadSavedGame(game, setIsPlaying) {
   game.qDidHeal = false;
   game.playerBullets = [];
   game.playerHitFlash = 0;
+  game.activeBossMusic = null;
   game.dirKey = '0,1';
   game.lastCardinal = 'down';
   game.isAttacking = false;
   game.attackHasHit = false;
   game.attackFrame = 0;
   game.attackTimer = 0;
+  game.actionAnim.active = false;
   game.isMapOpen = false;
   game.dialogue.active = false;
   game.keys = {};
   game.bullets = [];
-  game.northEnemy.hp =
-    typeof saved.northEnemyHp === 'number' ? saved.northEnemyHp : MAX_ENEMY_HP;
-  game.northEnemy.hitFlash = 0;
-  game.northEnemy.shootTimer = 0;
-  game.rightSwitchPressed = Boolean(saved.rightSwitchPressed);
-  game.visitedRooms = saved.visitedRooms || { left: true, [saved.room]: true };
-  game.visitedConnectors = saved.visitedConnectors || {};
+
+  const snapshot = saved.snapshot || game.levelStates[levelData.id] || null;
+  applyLevelSnapshot(game, levelData, snapshot);
+
   game.autoWalk = { active: false, dx: 0, dy: 0, frames: 0 };
   game.checkpoint = { ...saved };
   game.screen = 'playing';
@@ -252,6 +341,11 @@ export function loadSavedGame(game, setIsPlaying) {
 
 export function respawnAtLastCheckpoint(game) {
   const cp = readSavedGame() || game.checkpoint;
+  const levelId = cp.levelId || DEFAULT_LEVEL_ID;
+  const levelData = getLevelData(levelId);
+
+  game.currentLevel = levelData.id;
+  game.levelStates = cp.levelStates || {};
   game.room = cp.room;
   game.x = Math.min(cp.x, Math.max(0, game.width - DRAW_SIZE));
   game.y = Math.min(cp.y, Math.max(0, game.height - DRAW_H));
@@ -264,38 +358,42 @@ export function respawnAtLastCheckpoint(game) {
   game.qDidHeal = false;
   game.playerBullets = [];
   game.playerHitFlash = 0;
+  game.activeBossMusic = null;
   game.dirKey = '0,1';
   game.lastCardinal = 'down';
   game.isAttacking = false;
   game.attackHasHit = false;
   game.attackFrame = 0;
   game.attackTimer = 0;
+  game.actionAnim.active = false;
   game.isMapOpen = false;
   game.dialogue.active = false;
   game.keys = {};
   game.bullets = [];
-  game.northEnemy.hp =
-    typeof cp.northEnemyHp === 'number' ? cp.northEnemyHp : MAX_ENEMY_HP;
-  game.northEnemy.hitFlash = 0;
-  game.northEnemy.shootTimer = 0;
-  game.rightSwitchPressed = Boolean(cp.rightSwitchPressed);
+
+  const snapshot = cp.snapshot || game.levelStates[levelData.id] || null;
+  applyLevelSnapshot(game, levelData, snapshot);
   game.autoWalk = { active: false, dx: 0, dy: 0, frames: 0 };
 }
 
 export function teleportToRoom(game, targetRoom) {
-  const originRoom = ROOMS[game.room]?.mapRoom || game.room;
+  const levelData = getLevelData(game.currentLevel);
+  const currentRoomData = levelData.rooms[game.room];
+  const originRoom = currentRoomData?.mapRoom || game.room;
   const isExitingHouseToSameExterior =
-    Boolean(ROOMS[game.room]?.isInterior) && originRoom === targetRoom;
+    Boolean(currentRoomData?.isInterior) && originRoom === targetRoom;
 
   game.room = targetRoom;
   game.visitedRooms[targetRoom] = true;
   game.bullets = [];
   game.playerBullets = [];
+  game.activeBossMusic = null;
   game.qIsHeld = false;
   game.qHoldFrames = 0;
   game.qDidHeal = false;
   game.isAttacking = false;
   game.attackFrame = 0;
+  game.actionAnim.active = false;
   game.isMapOpen = false;
   game.hoveredMapRoom = null;
 
@@ -303,21 +401,19 @@ export function teleportToRoom(game, targetRoom) {
   const maxPosY = game.height - DRAW_H;
 
   if (isExitingHouseToSameExterior) {
-    // Si estabas dentro de una casa y seleccionas su cuarto exterior, sales por la puerta de la casa
-    const destPortal = getHousePortal(targetRoom, game.width, game.height);
+    const destPortal = levelData.getHousePortal(targetRoom, game.width, game.height);
     if (destPortal) {
       game.x = Math.round(destPortal.x + destPortal.w / 2 - DRAW_SIZE / 2);
       game.y = destPortal.y + destPortal.h + 12;
       startAutoWalk(game, 0, 1, 14);
     }
   } else if (originRoom !== targetRoom) {
-    // Elegir la puerta de entrada lógica según la dirección en el mapa desde donde vienes
-    const { rooms: mapRooms } = getMapLayout(game.width, game.height);
+    const { rooms: mapRooms } = levelData.getMapLayout(game.width, game.height);
     const fromPos = mapRooms[originRoom];
     const toPos = mapRooms[targetRoom];
-    const doors = getRoomDoors(targetRoom, game.width, game.height).filter(
-      (d) => !d.lockedFuture
-    );
+    const doors = levelData
+      .getRoomDoors(targetRoom, game.width, game.height)
+      .filter((d) => !d.lockedFuture);
 
     let preferredSide = null;
     if (fromPos && toPos) {
@@ -354,15 +450,14 @@ export function teleportToRoom(game, targetRoom) {
       startAutoWalk(game, 0, 1, 14);
     }
   } else {
-    // Si seleccionas el mismo cuarto donde ya estabas
     const spawn = getCenterSpawn(game.width, game.height);
     game.x = spawn.x;
     game.y = spawn.y - 24;
     startAutoWalk(game, 0, 1, 14);
   }
 
-  if (targetRoom === 'bottom') {
-    saveCheckpointAtSouth(game);
+  if (targetRoom === levelData.checkpointRoom) {
+    saveCheckpoint(game);
   }
 }
 
@@ -373,13 +468,10 @@ export function resizeGameScreen(game, newWidth, newHeight) {
   game.x = Math.max(0, Math.min(game.x, newWidth - DRAW_SIZE));
   game.y = Math.max(0, Math.min(game.y, newHeight - DRAW_H));
 
-  game.northEnemy.x = Math.round(newWidth / 2 - DRAW_SIZE / 2);
-  game.eastChest.x = Math.round(newWidth * 0.68);
-  game.eastChest.y = Math.round(newHeight / 2 - 24);
-  game.rightSwitch.x = Math.round(newWidth * 0.52);
-  game.rightSwitch.y = Math.round(newHeight * 0.28);
-  game.westNpc.x = Math.round(newWidth * 0.22);
-  game.westNpc.y = Math.round(newHeight / 2 - DRAW_H / 2);
+  const levelData = getLevelData(game.currentLevel);
+  if (typeof levelData.onResizeEntities === 'function') {
+    levelData.onResizeEntities(game, newWidth, newHeight);
+  }
 }
 
 export function returnToMenu(game, setIsPlaying) {
@@ -388,6 +480,7 @@ export function returnToMenu(game, setIsPlaying) {
   game.dialogue.active = false;
   game.isAttacking = false;
   game.attackFrame = 0;
+  game.actionAnim.active = false;
   game.keys = {};
   setIsPlaying(false);
 }
