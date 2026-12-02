@@ -1,5 +1,5 @@
 import { DRAW_SIZE, DRAW_H } from '../constants';
-
+import { openDialogue } from '../interactions';
 export const LEVEL_1 = {
   id: 'level1',
   name: 'Nivel 1',
@@ -41,6 +41,31 @@ export const LEVEL_1 = {
           walkDir: [0, -1],
           saveReturnPoint: true,
         },
+        boots: {
+          solid: true,
+          trigger: 'interact',
+          onInteract: (game) => {
+            const count = game.flags?.fatherRoomInspectedCount || 0;
+            if (count >= 7) {
+              openDialogue(game, {
+                lines: [
+                  'Gracias corazon, encontre la llave justo cuando te fuiste, toma',
+                ],
+                onComplete: (g) => {
+                  g.flags.hasSecondFloorKey = true;
+                },
+              });
+            } else {
+              openDialogue(game, {
+                lines: [
+                  'hola hija, antes denada esty algo cansado',
+                  'podrias ir a revisar miscoasas a mi cuarto',
+                  'mientras yo busco la llave de tu cuarto',
+                ],
+              });
+            }
+          },
+        },
       },
       music: './assets/audio/music/song.mp3',
     },
@@ -73,7 +98,7 @@ export const LEVEL_1 = {
           requiresFlag: 'hasSecondFloorKey',
           lockedMessage: 'Esta puerta está cerrada con llave. Revisa el otro cuarto y habla abajo.',
           targetRoom: 'left_house_left_room',
-          spawnColor: 'purple',
+          spawnColor: 'mint',
           spawnSide: 'top',
           walkDir: [0, -1],
           saveReturnPoint: true,
@@ -104,6 +129,12 @@ export const LEVEL_1 = {
             'parecen ser las lanzas',
             'si que se ven algo viejas',
           ],
+          onComplete: (game) => {
+            if (!game.flags.inspected_lances) {
+              game.flags.inspected_lances = true;
+              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
+            }
+          },
         },
         shield: {
           solid: true,
@@ -112,6 +143,12 @@ export const LEVEL_1 = {
             'parece ser un escudo antiguo',
             'muy brillante para sus años',
           ],
+          onComplete: (game) => {
+            if (!game.flags.inspected_shield) {
+              game.flags.inspected_shield = true;
+              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
+            }
+          },
         },
         boots: {
           solid: true,
@@ -120,6 +157,12 @@ export const LEVEL_1 = {
             'viejas botas',
             'estoy segura que ya ni le quedan',
           ],
+          onComplete: (game) => {
+            if (!game.flags.inspected_boots) {
+              game.flags.inspected_boots = true;
+              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
+            }
+          },
         },
         light: {
           solid: true,
@@ -127,6 +170,12 @@ export const LEVEL_1 = {
           lines: [
             'wow que luz tan unica y brillante',
           ],
+          onComplete: (game) => {
+            if (!game.flags.inspected_light) {
+              game.flags.inspected_light = true;
+              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
+            }
+          },
         },
         scissors: {
           solid: true,
@@ -134,6 +183,12 @@ export const LEVEL_1 = {
           lines: [
             'si, esas son su tijeras',
           ],
+          onComplete: (game) => {
+            if (!game.flags.inspected_scissors) {
+              game.flags.inspected_scissors = true;
+              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
+            }
+          },
         },
         basket: {
           solid: true,
@@ -142,6 +197,12 @@ export const LEVEL_1 = {
             'una cesta, quizas nos espera un dia de campo',
             'aunque la veo algo vacia',
           ],
+          onComplete: (game) => {
+            if (!game.flags.inspected_basket) {
+              game.flags.inspected_basket = true;
+              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
+            }
+          },
         },
         apple: {
           solid: true,
@@ -150,6 +211,12 @@ export const LEVEL_1 = {
             'una manzanada',
             'lo admito, se ve apetecible',
           ],
+          onComplete: (game) => {
+            if (!game.flags.inspected_apple) {
+              game.flags.inspected_apple = true;
+              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
+            }
+          },
         },
       },
       music: './assets/audio/music/song.mp3',
@@ -158,10 +225,19 @@ export const LEVEL_1 = {
     
     left_house_left_room: {
       color: '#2e2466',
-      bgSrc: null, // Pendiente de tus imágenes del cuarto de la izquierda
-      hitboxSrc: null,
+      bgSrc: './assets/backgrounds/protacuartochica.jpg',
+      hitboxSrc: './assets/backgrounds/protacuartochica-hitbox.jpg',
       mapRoom: 'left',
       isInterior: true,
+      maskZones: {
+        mint: {
+          trigger: 'step',
+          targetRoom: 'left_house_upstairs',
+          spawnColor: 'mint',
+          spawnSide: 'bottom',
+          walkDir: [0, 1],
+        },
+      },
       music: './assets/audio/music/song.mp3',
     },
     center_house:    { color: '#8c1d1e', bgSrc: null, mapRoom: 'center',    isInterior: true, music: './assets/audio/music/song.mp3' },
@@ -297,6 +373,8 @@ export const LEVEL_1 = {
     return {
       flags: {
         rightSwitchPressed: false,
+        fatherRoomInspectedCount: 0,
+        hasSecondFloorKey: false,
       },
       enemies: [
         {

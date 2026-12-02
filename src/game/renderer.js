@@ -176,22 +176,22 @@ function drawDialogueBox(ctx, game, assets) {
   const visibleText = currentLine.slice(0, game.dialogue.charIndex);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 15px monospace';
+  ctx.font = 'bold 25px monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  const textX = hasPortrait ? boxX + 106 : boxX + 20;
-  const maxTextW = hasPortrait ? boxW - 124 : boxW - 40;
+  const textX = hasPortrait ? boxX + 106 : boxX + 22;
+  const maxTextW = hasPortrait ? boxW - 126 : boxW - 44;
   const words = visibleText.split(' ');
   let line = '';
-  let lineY = boxY + 22;
+  let lineY = boxY + 20;
 
   for (let i = 0; i < words.length; i++) {
     const testLine = line + words[i] + ' ';
     if (ctx.measureText(testLine).width > maxTextW && i > 0) {
       ctx.fillText(line.trim(), textX, lineY);
       line = words[i] + ' ';
-      lineY += 24;
+      lineY += 29;
     } else {
       line = testLine;
     }
