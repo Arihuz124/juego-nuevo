@@ -1,4 +1,4 @@
-import { COLS, ROWS } from './constants';
+import { COLS, ROWS, MASK_COLORS } from './constants';
 import { LEVELS } from './levels';
 
 function removeExteriorBlack(img) {
@@ -65,6 +65,93 @@ function removeExteriorBlack(img) {
   return offCanvas;
 }
 
+//aqui empieza el cambio
+function buildHitboxMask(img) {
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = img.naturalWidth;
+  offCanvas.height = img.naturalHeight;
+  const ctx = offCanvas.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+
+  const imgData = ctx.getImageData(0, 0, offCanvas.width, offCanvas.height);
+  const data = imgData.data;
+  const w = offCanvas.width;
+  const h = offCanvas.height;
+
+  const colorEntries = Object.entries(MASK_COLORS); // [['red', [255,0,0]], ...]
+  // 0 = transparente/caminable, 1..N = índice en colorEntries + 1
+  const grid = new Uint8Array(w * h);
+  const zoneBounds = {};
+
+  const addPointToZone = (colorName, x, y) => {
+    if (!zoneBounds[colorName]) {
+      zoneBounds[colorName] = { minX: x, minY: y, maxX: x, maxY: y };
+    } else {
+      const z = zoneBounds[colorName];
+      if (x < z.minX) z.minX = x;
+      if (y < z.minY) z.minY = y;
+      if (x > z.maxX) z.maxX = x;
+      if (y > z.maxY) z.maxY = y;
+    }
+  };
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const r = data[idx];
+      const g = data[idx + 1];
+      const b = data[idx + 2];
+
+      let bestIndex = -1;
+      let bestDist = 24; // Estricto para distinguir tonos cercanos (#00ff9b vs #00ff36, etc.)
+
+      for (let i = 0; i < colorEntries.length; i++) {
+        const [colorName, [tr, tg, tb]] = colorEntries[i];
+        if (colorName === 'red') {
+          if (r >= 215 && g <= 45 && b <= 45) {
+            const manhattan = Math.abs(r - tr) + Math.abs(g - tg) + Math.abs(b - tb);
+            if (manhattan < 55) {
+              bestIndex = i;
+              break;
+            }
+          }
+          continue;
+        }
+
+        const dr = r - tr;
+        const dg = g - tg;
+        const db = b - tb;
+        const euclidDist = Math.hypot(dr, dg, db);
+        if (euclidDist <= bestDist) {
+          bestDist = euclidDist;
+          bestIndex = i;
+        }
+      }
+
+      if (bestIndex !== -1) {
+        grid[y * w + x] = bestIndex + 1;
+        const colorName = colorEntries[bestIndex][0];
+        if (colorName !== 'red') {
+          addPointToZone(colorName, x, y);
+        }
+      }
+    }
+  }
+
+  const zones = {};
+  for (const [colorName, b] of Object.entries(zoneBounds)) {
+    zones[colorName] = {
+      nx: b.minX / w,
+      ny: b.minY / h,
+      nw: (b.maxX - b.minX + 1) / w,
+      nh: (b.maxY - b.minY + 1) / h,
+    };
+  }
+
+  return { width: w, height: h, grid, zones, colorNames: colorEntries.map(([k]) => k) };
+}
+//aqui termina el cambio
+
 export function loadGameAssets() {
   const assets = {
     cleanSheet: null,
@@ -76,6 +163,7 @@ export function loadGameAssets() {
     manaEmpty: null,
     slotFrame: null,
     backgrounds: {}, // clave: `${levelId}:${roomKey}`
+    hitboxMasks: {}, // clave: `${levelId}:${roomKey}`
     cooldownIcons: {
       attack: null,
       magic: null,
@@ -123,12 +211,18 @@ export function loadGameAssets() {
   loadImage('./assets/ui/libro.png', (img) => {
     assets.cooldownIcons.magic = img;
   });
-  // Carga automática de fondos de todos los niveles registrados
+
+  // Carga automática de fondos y máscaras de hitbox de todos los niveles registrados
   for (const [levelId, levelData] of Object.entries(LEVELS)) {
     for (const [roomKey, roomData] of Object.entries(levelData.rooms)) {
       if (roomData.bgSrc) {
         loadImage(roomData.bgSrc, (img) => {
           assets.backgrounds[`${levelId}:${roomKey}`] = img;
+        });
+      }
+      if (roomData.hitboxSrc) {
+        loadImage(roomData.hitboxSrc, (img) => {
+          assets.hitboxMasks[`${levelId}:${roomKey}`] = buildHitboxMask(img);
         });
       }
     }

@@ -18,14 +18,16 @@ import {
   getRoomEnemies,
   getPlayerBox,
   isDoorUnlocked,
+  hitsColorMask,
 } from './physics';
-import { saveCheckpoint, startAutoWalk, startActionAnim } from './state';
+import { saveCheckpoint, startAutoWalk, startActionAnim, enterRoomAtMaskZone } from './state';
+import { openDialogue } from './interactions';
+
 
 export function updatePlayer(game, audio) {
   if (game.attackCooldown > 0) game.attackCooldown -= 1;
   if (game.magicCooldown > 0) game.magicCooldown -= 1;
 
-  // Actualizar animación especial (poses de jefe, curación o lanzamiento de magia)
   if (game.actionAnim?.active) {
     const anim = game.actionAnim;
     anim.timer += 1;
@@ -45,7 +47,6 @@ export function updatePlayer(game, audio) {
     if (anim.lockMovement) return;
   }
 
-  // Curación al mantener Q por 3 segundos (sin activar cooldown)
   if (game.qIsHeld) {
     if (game.playerMana > 0 && game.playerHp < MAX_PLAYER_HP) {
       game.qHoldFrames += 1;
@@ -69,7 +70,6 @@ export function updatePlayer(game, audio) {
     }
   }
 
-  // Ataque con espada contra cualquier enemigo activo en la sala actual
   if (game.isAttacking) {
     const frames = ATTACK_ANIMS[game.lastCardinal] || ATTACK_ANIMS.down;
     game.attackTimer += 1;
@@ -177,6 +177,13 @@ export function updatePlayer(game, audio) {
   const housePortal = levelData.getHousePortal(game.room, game.width, game.height);
   if (housePortal && rectsOverlap(pBox, housePortal)) {
     const targetRoom = housePortal.targetRoom;
+    const targetData = levelData.rooms[targetRoom];
+
+    if (housePortal.type === 'enter' && targetData?.entrySpawn) {
+      enterRoomAtMaskZone(game, targetRoom, targetData.entrySpawn);
+      return;
+    }
+
     game.room = targetRoom;
     game.bullets = [];
     game.playerBullets = [];
@@ -193,6 +200,30 @@ export function updatePlayer(game, audio) {
       startAutoWalk(game, 0, 1, 14);
     }
     return;
+  }
+
+  // 1.5 Zonas de máscara automáticas al pisar (trigger: 'step', ej. escaleras)
+  const maskZones = levelData.rooms[game.room]?.maskZones || {};
+  for (const [colorName, cfg] of Object.entries(maskZones)) {
+    if (cfg.trigger === 'step' && hitsColorMask(game, game.x, game.y, colorName)) {
+      if (cfg.requiresFlag && !game.flags?.[cfg.requiresFlag]) {
+        game.x -= dx * 10;
+        game.y -= dy * 10;
+        openDialogue(game, {
+          lines: [cfg.lockedMessage || 'Este paso está bloqueado.'],
+        });
+        return;
+      }
+      if (cfg.targetRoom) {
+        enterRoomAtMaskZone(game, cfg.targetRoom, {
+          spawnColor: cfg.spawnColor,
+          spawnSide: cfg.spawnSide,
+          walkDir: cfg.walkDir || [0, 1],
+          saveReturnPoint: Boolean(cfg.saveReturnPoint),
+        });
+        return;
+      }
+    }
   }
 
   // 2. Puertas entre cuartos exteriores del nivel

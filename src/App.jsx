@@ -77,6 +77,7 @@ export default function App() {
     const assets = loadGameAssets();
     const audio = createAudioManager();
     const game = createInitialGameState();
+    game.assets = assets;
     resizeGameScreen(game, window.innerWidth, window.innerHeight);
     canvas.width = game.width;
     canvas.height = game.height;

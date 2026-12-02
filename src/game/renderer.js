@@ -342,6 +342,7 @@ export function drawGame(ctx, game, assets) {
 
   // 3. Objetos interactuables / decoración de la sala actual
   for (const obj of getRoomObjects(game)) {
+    if (obj.invisible) continue;
     ctx.fillStyle = '#111111';
     ctx.fillRect(obj.x - 2, obj.y - 2, obj.w + 4, obj.h + 4);
 

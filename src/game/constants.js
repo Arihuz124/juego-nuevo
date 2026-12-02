@@ -33,6 +33,24 @@ export const ATTACK_ANIMS = {
   left:  [[7, 1], [7, 7], [6, 11]],
 };
 
+export const MASK_COLORS = {
+  red:    [255, 0, 0],     // #ff0000 - Paredes / obstáculos sólidos
+  green:  [120, 255, 0],   // #78ff00 - Escaleras / salida del cuarto
+  purple: [133, 0, 255],   // #8500ff - Puerta estándar
+  mint:   [0, 255, 161],   // #00ffa1 - Puerta especial / condicionada
+  yellow: [255, 255, 0],   // #ffff00 - Disponible para futuras salas
+  cyan:   [0, 255, 255],   // #00ffff - Disponible para futuras salas
+//aqui empieza el cambio
+  lances:  [0, 255, 255],  // #00ffff - Lanzas viejas
+  shield:  [255, 0, 255],  // #ff00ff - Escudo antiguo
+  boots:   [0, 10, 255],   // #000aff - Botas viejas
+  light:   [61, 164, 0],   // #3da400 - Luz brillante
+  scissors:[255, 204, 0],  // #ffcc00 - Tijeras
+  basket:  [0, 255, 155],  // #00ff9b - Cesta de campo
+  apple:   [0, 255, 54],   // #00ff36 - Manzana
+//aqui termina el cambio
+};
+
 // Espacios listos para tus futuras coordenadas [fila, columna] de curación y magia
 export const SPECIAL_ANIMS = {
   heal: null, // Ej: [[...], [...]]

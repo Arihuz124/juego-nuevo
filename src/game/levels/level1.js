@@ -20,7 +20,150 @@ export const LEVEL_1 = {
     far_right: { color: '#e17055', bgSrc: null, mapRoom: 'far_right', music: './assets/audio/music/song.mp3' },
 
     // Interiores de casas (puedes asignarles otra pista en `music` a futuro)
-    left_house:      { color: '#4b3f9e', bgSrc: null, mapRoom: 'left',      isInterior: true, music: './assets/audio/music/song.mp3' },
+    left_house: {
+      color: '#4b3f9e',
+      bgSrc: './assets/backgrounds/protaabajo.jpg',
+      hitboxSrc: './assets/backgrounds/protaabajo-hitbox.jpg',
+      mapRoom: 'left',
+      isInterior: true,
+      entrySpawn: { spawnColor: 'purple', spawnSide: 'left', walkDir: [-1, 0] },
+      maskZones: {
+        purple: {
+          solid: true,
+          trigger: 'interact',
+          exitToExterior: true,
+        },
+        green: {
+          trigger: 'step',
+          targetRoom: 'left_house_upstairs',
+          spawnColor: 'green',
+          spawnSide: 'top',
+          walkDir: [0, -1],
+          saveReturnPoint: true,
+        },
+      },
+      music: './assets/audio/music/song.mp3',
+    },
+    left_house_upstairs: {
+      color: '#3c3182',
+      bgSrc: './assets/backgrounds/protacuartoarriba.jpg',
+      hitboxSrc: './assets/backgrounds/protacuartoarriba-hitbox.jpg',
+      mapRoom: 'left',
+      isInterior: true,
+      maskZones: {
+        green: {
+          trigger: 'step',
+          targetRoom: 'left_house',
+          spawnColor: 'green',
+          spawnSide: 'bottom',
+          walkDir: [0, 1],
+        },
+        purple: {
+          solid: true,
+          trigger: 'interact',
+          targetRoom: 'left_house_middle_room',
+          spawnColor: 'green',
+          spawnSide: 'top',
+          walkDir: [0, -1],
+          saveReturnPoint: true,
+        },
+        mint: {
+          solid: true,
+          trigger: 'interact',
+          requiresFlag: 'hasSecondFloorKey',
+          lockedMessage: 'Esta puerta está cerrada con llave. Revisa el otro cuarto y habla abajo.',
+          targetRoom: 'left_house_left_room',
+          spawnColor: 'purple',
+          spawnSide: 'top',
+          walkDir: [0, -1],
+          saveReturnPoint: true,
+        },
+      },
+      music: './assets/audio/music/song.mp3',
+    },
+
+      //aqui empieza el cambio
+    left_house_middle_room: {
+      color: '#5a4bb5',
+      bgSrc: './assets/backgrounds/protacuartopadre.jpg',
+      hitboxSrc: './assets/backgrounds/protacuartopadre-hitbox.jpg',
+      mapRoom: 'left',
+      isInterior: true,
+      maskZones: {
+        green: {
+          trigger: 'step',
+          targetRoom: 'left_house_upstairs',
+          spawnColor: 'green',
+          spawnSide: 'bottom',
+          walkDir: [0, 1],
+        },
+        lances: {
+          solid: true,
+          trigger: 'interact',
+          lines: [
+            'parecen ser las lanzas',
+            'si que se ven algo viejas',
+          ],
+        },
+        shield: {
+          solid: true,
+          trigger: 'interact',
+          lines: [
+            'parece ser un escudo antiguo',
+            'muy brillante para sus años',
+          ],
+        },
+        boots: {
+          solid: true,
+          trigger: 'interact',
+          lines: [
+            'viejas botas',
+            'estoy segura que ya ni le quedan',
+          ],
+        },
+        light: {
+          solid: true,
+          trigger: 'interact',
+          lines: [
+            'wow que luz tan unica y brillante',
+          ],
+        },
+        scissors: {
+          solid: true,
+          trigger: 'interact',
+          lines: [
+            'si, esas son su tijeras',
+          ],
+        },
+        basket: {
+          solid: true,
+          trigger: 'interact',
+          lines: [
+            'una cesta, quizas nos espera un dia de campo',
+            'aunque la veo algo vacia',
+          ],
+        },
+        apple: {
+          solid: true,
+          trigger: 'interact',
+          lines: [
+            'una manzanada',
+            'lo admito, se ve apetecible',
+          ],
+        },
+      },
+      music: './assets/audio/music/song.mp3',
+    },
+//aqui termina el cambio
+    
+    left_house_left_room: {
+      color: '#2e2466',
+      bgSrc: null, // Pendiente de tus imágenes del cuarto de la izquierda
+      hitboxSrc: null,
+      mapRoom: 'left',
+      isInterior: true,
+      music: './assets/audio/music/song.mp3',
+    },
     center_house:    { color: '#8c1d1e', bgSrc: null, mapRoom: 'center',    isInterior: true, music: './assets/audio/music/song.mp3' },
     top_house:       { color: '#00735c', bgSrc: null, mapRoom: 'top',       isInterior: true, music: './assets/audio/music/song.mp3' },
     bottom_house:    { color: '#06528c', bgSrc: null, mapRoom: 'bottom',    isInterior: true, music: './assets/audio/music/song.mp3' },
@@ -105,6 +248,9 @@ export const LEVEL_1 = {
     }
 
     if (roomData?.isInterior) {
+      // Si la sala usa máscara de colores (hitboxSrc), no dibuja el cuadro negro genérico
+      if (roomData.hitboxSrc) return null;
+
       return {
         type: 'exit',
         x: cx - portalW / 2,

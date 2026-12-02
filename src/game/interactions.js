@@ -6,9 +6,12 @@ import {
   getRoomObjects,
   getRoomNpcs,
   isDoorUnlocked,
+  getMaskZoneRect,
 } from './physics';
 import { getLevelData } from './levels';
-import { SFX } from './constants';
+import { DRAW_SIZE, SFX } from './constants';
+import { startAutoWalk, enterRoomAtMaskZone } from './state';
+
 
 export function openDialogue(
   game,
@@ -56,7 +59,6 @@ export function updateDialogue(game, audio) {
       const nextChar = currentLine[game.dialogue.charIndex];
       game.dialogue.charIndex += 1;
 
-      // Suena cada 3 letras visibles (ignorando espacios) para que suene fluido y no saturado
       if (nextChar && nextChar !== ' ' && game.dialogue.charIndex % 3 === 1) {
         audio?.playSfx(game.dialogue.voiceSfx || SFX.dialogueDefault, {
           volume: 0.45,
@@ -69,6 +71,65 @@ export function updateDialogue(game, audio) {
 
 export function handleInteractionKey(game, audio) {
   const pBox = getPlayerBox(game);
+  const levelData = getLevelData(game.currentLevel);
+  const roomData = levelData.rooms[game.room];
+
+  // 0. Zonas interactuables definidas por color en la máscara de la sala (trigger: 'interact')
+  const maskZones = roomData?.maskZones || {};
+  for (const [colorName, cfg] of Object.entries(maskZones)) {
+    if (cfg.trigger !== 'interact') continue;
+    const zoneRect = getMaskZoneRect(game, colorName);
+    if (!zoneRect || !isNear(pBox, zoneRect, cfg.margin ?? 34)) continue;
+
+    if (cfg.requiresFlag && !game.flags?.[cfg.requiresFlag]) {
+      audio?.playSfx(cfg.lockedSfx || SFX.doorLocked, { volume: 0.55 });
+      openDialogue(game, {
+        speakerSprite: null,
+        lines: [cfg.lockedMessage || 'Esta puerta está cerrada con llave.'],
+      });
+      return true;
+    }
+
+    if (cfg.exitToExterior) {
+      const targetRoom = roomData.mapRoom;
+      game.room = targetRoom;
+      game.bullets = [];
+      game.playerBullets = [];
+      game.activeBossMusic = null;
+
+      const outsidePortal = levelData.getHousePortal(targetRoom, game.width, game.height);
+      if (outsidePortal) {
+        game.x = Math.round(outsidePortal.x + outsidePortal.w / 2 - DRAW_SIZE / 2);
+        game.y = outsidePortal.y + outsidePortal.h + 12;
+        startAutoWalk(game, 0, 1, 14);
+      }
+      return true;
+    }
+
+    if (typeof cfg.onInteract === 'function') {
+      cfg.onInteract(game, audio);
+      return true;
+    }
+    if (cfg.lines?.length > 0) {
+      openDialogue(game, {
+        speakerSprite: cfg.speakerSprite || null,
+        voiceSfx: cfg.voiceSfx || SFX.dialogueDefault,
+        lines: cfg.lines,
+        onComplete: cfg.onComplete || null,
+      });
+      return true;
+    }
+
+    if (cfg.targetRoom) {
+      enterRoomAtMaskZone(game, cfg.targetRoom, {
+        spawnColor: cfg.spawnColor,
+        spawnSide: cfg.spawnSide,
+        walkDir: cfg.walkDir || [0, 1],
+        saveReturnPoint: Boolean(cfg.saveReturnPoint),
+      });
+      return true;
+    }
+  }
 
   // 1. Objetos interactuables de la sala actual (cofres, interruptores, inspecciones)
   for (const obj of getRoomObjects(game)) {
@@ -93,16 +154,16 @@ export function handleInteractionKey(game, audio) {
     }
 
     if (typeof obj.onInteract === 'function') {
-      obj.onInteract(obj, game);
+      obj.onInteract(obj, game, audio);
       return true;
     }
   }
 
-  // 2. NPCs de la sala actual (con retrato propio y callback opcional al terminar)
+  // 2. NPCs de la sala actual
   for (const npc of getRoomNpcs(game)) {
     if (isNear(pBox, getNpcBox(npc))) {
       if (typeof npc.onInteract === 'function') {
-        npc.onInteract(npc, game);
+        npc.onInteract(npc, game, audio);
         return true;
       }
       if (npc.dialogueLines?.length > 0) {
@@ -118,7 +179,6 @@ export function handleInteractionKey(game, audio) {
   }
 
   // 3. Puertas bloqueadas de la sala actual
-  const levelData = getLevelData(game.currentLevel);
   const doors = levelData.getRoomDoors(game.room, game.width, game.height);
   for (const door of doors) {
     if (!isDoorUnlocked(game, door) && isNear(pBox, door, 24)) {

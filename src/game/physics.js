@@ -1,4 +1,5 @@
 import { DRAW_SIZE, DRAW_H } from './constants';
+import { getLevelData } from './levels';
 
 export function rectsOverlap(a, b) {
   return (
@@ -20,6 +21,55 @@ export function getPlayerBox(game, px = game.x, py = game.y) {
     w: DRAW_SIZE - 28,
     h: DRAW_H - 22,
   };
+}
+
+export function getPlayerFootBox(px, py) {
+  return {
+    x: px + 18,
+    y: py + DRAW_H - 22,
+    w: DRAW_SIZE - 36,
+    h: 18,
+  };
+}
+
+export function getRoomHitboxMask(game, roomKey = game.room) {
+  return game.assets?.hitboxMasks?.[`${game.currentLevel}:${roomKey}`] || null;
+}
+
+export function getMaskZoneRect(game, colorName, roomKey = game.room) {
+  const mask = getRoomHitboxMask(game, roomKey);
+  const z = mask?.zones?.[colorName];
+  if (!z) return null;
+  return {
+    x: Math.round(z.nx * game.width),
+    y: Math.round(z.ny * game.height),
+    w: Math.max(12, Math.round(z.nw * game.width)),
+    h: Math.max(12, Math.round(z.nh * game.height)),
+  };
+}
+
+export function hitsColorMask(game, px, py, colorName) {
+  const mask = getRoomHitboxMask(game);
+  if (!mask) return false;
+
+  const targetCode = mask.colorNames.indexOf(colorName) + 1;
+  if (targetCode <= 0) return false;
+
+  const foot = getPlayerFootBox(px, py);
+  const x0 = Math.max(0, Math.floor((foot.x / game.width) * mask.width));
+  const y0 = Math.max(0, Math.floor((foot.y / game.height) * mask.height));
+  const x1 = Math.min(mask.width - 1, Math.floor(((foot.x + foot.w) / game.width) * mask.width));
+  const y1 = Math.min(mask.height - 1, Math.floor(((foot.y + foot.h) / game.height) * mask.height));
+
+  for (let y = y0; y <= y1; y += 2) {
+    const rowOffset = y * mask.width;
+    for (let x = x0; x <= x1; x += 2) {
+      if (mask.grid[rowOffset + x] === targetCode) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 export function getEntityBox(entity) {
@@ -62,12 +112,8 @@ export function getRoomObjects(game) {
 }
 
 export function isDoorUnlocked(game, door) {
-  if (door.lockedFuture) {
-    return false;
-  }
-  if (door.requiresFlag && !game.flags?.[door.requiresFlag]) {
-    return false;
-  }
+  if (door.lockedFuture) return false;
+  if (door.requiresFlag && !game.flags?.[door.requiresFlag]) return false;
   return true;
 }
 
@@ -81,6 +127,18 @@ export function isNear(a, b, margin = 36) {
 }
 
 export function hitsRoomObstacle(game, px, py) {
+  // 1. Siempre bloquear el color 'red' (#ff0000)
+  if (hitsColorMask(game, px, py, 'red')) return true;
+
+  // 2. Bloquear cualquier zona de color configurada como `solid: true` en la sala
+  const levelData = getLevelData(game.currentLevel);
+  const maskZones = levelData.rooms[game.room]?.maskZones || {};
+  for (const [colorName, cfg] of Object.entries(maskZones)) {
+    if (cfg.solid && hitsColorMask(game, px, py, colorName)) {
+      return true;
+    }
+  }
+
   const pBox = getPlayerBox(game, px, py);
 
   for (const enemy of getRoomEnemies(game)) {

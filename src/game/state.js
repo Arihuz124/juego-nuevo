@@ -8,6 +8,7 @@ import {
   SAVE_KEY,
 } from './constants';
 import { DEFAULT_LEVEL_ID, getLevelData } from './levels';
+import { getMaskZoneRect } from './physics';
 
 export function getCenterSpawn(width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) {
   return {
@@ -172,6 +173,59 @@ export function startAutoWalk(game, dx, dy, frames = 16) {
     dy,
     frames,
   };
+}
+
+export function enterRoomAtMaskZone(
+  game,
+  targetRoom,
+  { spawnColor = null, spawnSide = 'bottom', walkDir = [0, 1], saveReturnPoint = false } = {}
+) {
+  if (!game.interiorReturnStack) game.interiorReturnStack = [];
+
+  if (saveReturnPoint) {
+    game.interiorReturnStack.push({
+      room: game.room,
+      x: Math.round(game.x - walkDir[0] * 18),
+      y: Math.round(game.y - walkDir[1] * 18),
+    });
+  }
+
+  game.room = targetRoom;
+  game.bullets = [];
+  game.playerBullets = [];
+  game.activeBossMusic = null;
+
+  const lastReturn = game.interiorReturnStack[game.interiorReturnStack.length - 1];
+  if (!saveReturnPoint && lastReturn && lastReturn.room === targetRoom) {
+    game.interiorReturnStack.pop();
+    game.x = Math.max(0, Math.min(game.width - DRAW_SIZE, lastReturn.x));
+    game.y = Math.max(0, Math.min(game.height - DRAW_H, lastReturn.y));
+    startAutoWalk(game, walkDir[0], walkDir[1], 12);
+    return;
+  }
+
+  const zone = spawnColor ? getMaskZoneRect(game, spawnColor, targetRoom) : null;
+  if (zone) {
+    if (spawnSide === 'left') {
+      game.x = Math.max(0, zone.x - DRAW_SIZE - 8);
+      game.y = Math.round(zone.y + zone.h / 2 - DRAW_H / 2);
+    } else if (spawnSide === 'right') {
+      game.x = Math.min(game.width - DRAW_SIZE, zone.x + zone.w + 8);
+      game.y = Math.round(zone.y + zone.h / 2 - DRAW_H / 2);
+    } else if (spawnSide === 'top') {
+      game.x = Math.round(zone.x + zone.w / 2 - DRAW_SIZE / 2);
+      game.y = Math.max(0, zone.y - DRAW_H - 6);
+    } else {
+      game.x = Math.round(zone.x + zone.w / 2 - DRAW_SIZE / 2);
+      game.y = Math.min(game.height - DRAW_H, zone.y + zone.h + 8);
+    }
+  } else {
+    const spawn = getCenterSpawn(game.width, game.height);
+    game.x = spawn.x;
+    game.y = spawn.y;
+  }
+
+  startAutoWalk(game, walkDir[0], walkDir[1], 10);
 }
 
 export function startActionAnim(
