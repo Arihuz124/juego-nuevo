@@ -8,7 +8,7 @@ import {
   SAVE_KEY,
 } from './constants';
 import { DEFAULT_LEVEL_ID, getLevelData } from './levels';
-import { getMaskZoneRect } from './physics';
+import { getMaskZoneRect, hitsRoomObstacle } from './physics';
 
 export function getCenterSpawn(width = DEFAULT_WIDTH, height = DEFAULT_HEIGHT) {
   return {
@@ -66,6 +66,10 @@ function applyLevelSnapshot(game, levelData, snapshot) {
   game.visitedRooms = snapshot?.visitedRooms
     ? { ...snapshot.visitedRooms }
     : { [levelData.startRoom]: true };
+    const startMapRoom = levelData.rooms[levelData.startRoom]?.mapRoom;
+  if (startMapRoom) {
+    game.visitedRooms[startMapRoom] = true;
+  }
   game.visitedConnectors = snapshot?.visitedConnectors
     ? { ...snapshot.visitedConnectors }
     : {};
@@ -198,8 +202,27 @@ export function enterRoomAtMaskZone(
   const lastReturn = game.interiorReturnStack[game.interiorReturnStack.length - 1];
   if (!saveReturnPoint && lastReturn && lastReturn.room === targetRoom) {
     game.interiorReturnStack.pop();
-    game.x = Math.max(0, Math.min(game.width - DRAW_SIZE, lastReturn.x));
-    game.y = Math.max(0, Math.min(game.height - DRAW_H, lastReturn.y));
+    game.x = Math.max(0, Math.min(game.width - DRAW_SIZE, lastReturn.x + walkDir[0] * 14));
+    game.y = Math.max(0, Math.min(game.height - DRAW_H, lastReturn.y + walkDir[1] * 14));
+    if (hitsRoomObstacle(game, game.x, game.y)) {
+      const safeOffsets = [
+        [0, 18],
+        [0, -18],
+        [-18, 0],
+        [18, 0],
+        [-18, 18],
+        [18, 18],
+      ];
+      for (const [ox, oy] of safeOffsets) {
+        const cx = Math.max(0, Math.min(game.width - DRAW_SIZE, game.x + ox));
+        const cy = Math.max(0, Math.min(game.height - DRAW_H, game.y + oy));
+        if (!hitsRoomObstacle(game, cx, cy)) {
+          game.x = cx;
+          game.y = cy;
+          break;
+        }
+      }
+    }
     startAutoWalk(game, walkDir[0], walkDir[1], 12);
     return;
   }
@@ -223,6 +246,24 @@ export function enterRoomAtMaskZone(
     const spawn = getCenterSpawn(game.width, game.height);
     game.x = spawn.x;
     game.y = spawn.y;
+  }
+if (hitsRoomObstacle(game, game.x, game.y)) {
+    const fallbackOffsets = [
+      [-18, 18],
+      [0, 24],
+      [-28, 28],
+      [0, 36],
+      [-36, 12],
+    ];
+    for (const [ox, oy] of fallbackOffsets) {
+      const candidateX = Math.max(0, Math.min(game.width - DRAW_SIZE, game.x + ox));
+      const candidateY = Math.max(0, Math.min(game.height - DRAW_H, game.y + oy));
+      if (!hitsRoomObstacle(game, candidateX, candidateY)) {
+        game.x = candidateX;
+        game.y = candidateY;
+        break;
+      }
+    }
   }
 
   startAutoWalk(game, walkDir[0], walkDir[1], 10);
@@ -305,6 +346,7 @@ export function startNewGame(game, setIsPlaying) {
   const levelData = getLevelData(DEFAULT_LEVEL_ID);
   const spawn = getCenterSpawn(game.width, game.height);
 
+  game.interiorReturnStack = [];
   game.currentLevel = levelData.id;
   game.levelStates = {};
   game.room = levelData.startRoom;
@@ -345,6 +387,13 @@ export function startNewGame(game, setIsPlaying) {
 
   game.screen = 'playing';
   setIsPlaying(true);
+  if (levelData.startSpawn) {
+    enterRoomAtMaskZone(game, levelData.startRoom, levelData.startSpawn);
+    game.dirKey = levelData.startDirKey || '0,1';
+    game.lastCardinal = levelData.startCardinal || 'down';
+    return;
+  }
+
   const [wdx, wdy] = levelData.startWalkDir || [1, 0];
   startAutoWalk(game, wdx, wdy, 14);
 }
@@ -357,7 +406,8 @@ export function loadSavedGame(game, setIsPlaying) {
   const levelData = getLevelData(levelId);
   const spawn = getCenterSpawn(game.width, game.height);
 
-  game.currentLevel = levelData.id;
+  
+  game.interiorReturnStack = [];  
   game.levelStates = saved.levelStates || {};
   game.room = saved.room;
   game.x = Math.min(saved.x ?? spawn.x, Math.max(0, game.width - DRAW_SIZE));
@@ -398,6 +448,7 @@ export function respawnAtLastCheckpoint(game) {
   const levelId = cp.levelId || DEFAULT_LEVEL_ID;
   const levelData = getLevelData(levelId);
 
+  game.interiorReturnStack = [];
   game.currentLevel = levelData.id;
   game.levelStates = cp.levelStates || {};
   game.room = cp.room;

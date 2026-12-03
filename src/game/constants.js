@@ -40,9 +40,10 @@ export const MASK_COLORS = {
   mint:   [0, 255, 161],   // #00ffa1 - Puerta especial / condicionada
   yellow: [255, 255, 0],   // #ffff00 - Disponible para futuras salas
   cyan:   [0, 255, 255],   // #00ffff - Disponible para futuras salas
+  scissors: [255, 204, 0], 
 //aqui empieza el cambio
-  lances:  [0, 255, 255],  // #00ffff - Lanzas viejas
   shield:  [255, 0, 255],  // #ff00ff - Escudo antiguo
+  blue:   [0, 0, 255],     // #0000ff - Entrada a 02_sala_unificada (con E)
   boots:   [0, 10, 255],   // #000aff - Botas viejas
   light:   [61, 164, 0],   // #3da400 - Luz brillante
   scissors:[255, 204, 0],  // #ffcc00 - Tijeras

@@ -43,8 +43,8 @@ export function getMaskZoneRect(game, colorName, roomKey = game.room) {
   return {
     x: Math.round(z.nx * game.width),
     y: Math.round(z.ny * game.height),
-    w: Math.max(12, Math.round(z.nw * game.width)),
-    h: Math.max(12, Math.round(z.nh * game.height)),
+    w: Math.max(24, Math.round(z.nw * game.width)),
+    h: Math.max(24, Math.round(z.nh * game.height)),
   };
 }
 

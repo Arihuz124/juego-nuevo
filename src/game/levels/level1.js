@@ -3,16 +3,40 @@ import { openDialogue } from '../interactions';
 export const LEVEL_1 = {
   id: 'level1',
   name: 'Nivel 1',
-  startRoom: 'left',
-  startDirKey: '1,0',
-  startCardinal: 'right',
-  startWalkDir: [1, 0],
+  startRoom: 'left_house',
+  startDirKey: '0,1',
+  startCardinal: 'down',
+  startWalkDir: [0, 1],
+  startSpawn: { spawnColor: 'green', spawnSide: 'bottom', walkDir: [0, 1] },
   checkpointRoom: 'bottom',
   defaultMusic: './assets/audio/music/song.mp3',
 
   rooms: {
     // Cuartos exteriores
-    left:      { color: '#6c5ce7', bgSrc: null, mapRoom: 'left',      music: './assets/audio/music/song.mp3' },
+    left:      {
+      color: '#6c5ce7',
+      bgSrc: './assets/backgrounds/barrio_protagonista.jpg',
+      hitboxSrc: './assets/backgrounds/barrio_protagonista-hitbox.jpg',
+      mapRoom: 'left',
+      music: './assets/audio/music/song.mp3',
+      maskZones: {
+        blue: {
+          solid: true,
+          trigger: 'interact',
+          targetRoom: 'left_house',
+          spawnColor: 'purple',
+          spawnSide: 'bottom',
+          walkDir: [-1, 1],
+          saveReturnPoint: true,
+        },
+        shield: {
+          solid: false,
+          trigger: 'step',
+          targetRoom: 'center',
+          walkDir: [1, 0],
+        },
+      },
+    },
     center:    { color: '#d63031', bgSrc: null, mapRoom: 'center',    music: './assets/audio/music/song.mp3' },
     top:       { color: '#00b894', bgSrc: null, mapRoom: 'top',       music: './assets/audio/music/song.mp3' },
     bottom:    { color: '#0984e3', bgSrc: null, mapRoom: 'bottom',    music: './assets/audio/music/song.mp3' },
@@ -22,23 +46,28 @@ export const LEVEL_1 = {
     // Interiores de casas (puedes asignarles otra pista en `music` a futuro)
     left_house: {
       color: '#4b3f9e',
-      bgSrc: './assets/backgrounds/protaabajo.jpg',
-      hitboxSrc: './assets/backgrounds/protaabajo-hitbox.jpg',
+      bgSrc: './assets/backgrounds/02_sala_unificada.jpg',
+      hitboxSrc: './assets/backgrounds/02_sala_unificada-hitbox.jpg',
       mapRoom: 'left',
       isInterior: true,
-      entrySpawn: { spawnColor: 'purple', spawnSide: 'left', walkDir: [-1, 0] },
+      entrySpawn: { spawnColor: 'purple', spawnSide: 'bottom', walkDir: [-1, 1] },
       maskZones: {
         purple: {
           solid: true,
           trigger: 'interact',
           exitToExterior: true,
+          spawnColor: 'blue',
+          spawnSide: 'bottom',
+          walkDir: [0, 1],
         },
         green: {
+          solid: false,
           trigger: 'step',
           targetRoom: 'left_house_upstairs',
           spawnColor: 'green',
           spawnSide: 'top',
           walkDir: [0, -1],
+          facing: 'up',
           saveReturnPoint: true,
         },
         boots: {
@@ -46,7 +75,7 @@ export const LEVEL_1 = {
           trigger: 'interact',
           onInteract: (game) => {
             const count = game.flags?.fatherRoomInspectedCount || 0;
-            if (count >= 7) {
+            if (count >= 4) {
               openDialogue(game, {
                 lines: [
                   'Gracias corazon, encontre la llave justo cuando te fuiste, toma',
@@ -66,17 +95,45 @@ export const LEVEL_1 = {
             }
           },
         },
+        shield: {
+          solid: true,
+          trigger: 'interact',
+          targetRoom: 'left_house_kitchen',
+          spawnColor: 'shield',
+          spawnSide: 'bottom',
+          walkDir: [0, -1],
+          saveReturnPoint: true,
+        },
+      },
+      music: './assets/audio/music/song.mp3',
+    },
+    left_house_kitchen: {
+      color: '#5a3e6e',
+      bgSrc: './assets/backgrounds/01_cocina_unificada.jpg',
+      hitboxSrc: './assets/backgrounds/01_cocina_unificada-hitbox.jpg',
+      mapRoom: 'left',
+      isInterior: true,
+      maskZones: {
+        shield: {
+          solid: false,
+          trigger: 'step',
+          targetRoom: 'left_house',
+          spawnColor: 'shield',
+          spawnSide: 'bottom',
+          walkDir: [0, 1],
+        },
       },
       music: './assets/audio/music/song.mp3',
     },
     left_house_upstairs: {
       color: '#3c3182',
-      bgSrc: './assets/backgrounds/protacuartoarriba.jpg',
-      hitboxSrc: './assets/backgrounds/protacuartoarriba-hitbox.jpg',
+      bgSrc: './assets/backgrounds/05_pasillo_segundo_piso.jpg',
+      hitboxSrc: './assets/backgrounds/05_pasillo_segundo_piso-hitbox.jpg',
       mapRoom: 'left',
       isInterior: true,
       maskZones: {
         green: {
+          solid: false,
           trigger: 'step',
           targetRoom: 'left_house',
           spawnColor: 'green',
@@ -84,19 +141,21 @@ export const LEVEL_1 = {
           walkDir: [0, 1],
         },
         purple: {
-          solid: true,
-          trigger: 'interact',
+          solid: false,
+          trigger: 'step',
           targetRoom: 'left_house_middle_room',
-          spawnColor: 'green',
-          spawnSide: 'top',
+          spawnColor: 'purple',
+          spawnSide: 'bottom',
           walkDir: [0, -1],
+          facing: 'up',
           saveReturnPoint: true,
         },
         mint: {
           solid: true,
           trigger: 'interact',
           requiresFlag: 'hasSecondFloorKey',
-          lockedMessage: 'Esta puerta está cerrada con llave. Revisa el otro cuarto y habla abajo.',
+          lockedMessage:
+            'Esta puerta está cerrada con llave. Revisa las 7 cosas del cuarto de mi padre y habla con él abajo.',
           targetRoom: 'left_house_left_room',
           spawnColor: 'mint',
           spawnSide: 'top',
@@ -110,96 +169,30 @@ export const LEVEL_1 = {
       //aqui empieza el cambio
     left_house_middle_room: {
       color: '#5a4bb5',
-      bgSrc: './assets/backgrounds/protacuartopadre.jpg',
-      hitboxSrc: './assets/backgrounds/protacuartopadre-hitbox.jpg',
+      bgSrc: './assets/backgrounds/04_dormitorio_padres.jpg',
+      hitboxSrc: './assets/backgrounds/04_dormitorio_padres-hitbox.jpg',
       mapRoom: 'left',
       isInterior: true,
       maskZones: {
-        green: {
+        purple: {
+          solid: false,
           trigger: 'step',
           targetRoom: 'left_house_upstairs',
-          spawnColor: 'green',
+          spawnColor: 'purple',
           spawnSide: 'bottom',
           walkDir: [0, 1],
+          facing: 'down',
         },
-        lances: {
-          solid: true,
+        cyan: {
+          solid: false,
           trigger: 'interact',
+          margin: 52,
           lines: [
-            'parecen ser las lanzas',
-            'si que se ven algo viejas',
+            'unas tijeras viejas - deben estar algo oxidadas pero igual se ven utiles',
           ],
           onComplete: (game) => {
-            if (!game.flags.inspected_lances) {
-              game.flags.inspected_lances = true;
-              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
-            }
-          },
-        },
-        shield: {
-          solid: true,
-          trigger: 'interact',
-          lines: [
-            'parece ser un escudo antiguo',
-            'muy brillante para sus años',
-          ],
-          onComplete: (game) => {
-            if (!game.flags.inspected_shield) {
-              game.flags.inspected_shield = true;
-              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
-            }
-          },
-        },
-        boots: {
-          solid: true,
-          trigger: 'interact',
-          lines: [
-            'viejas botas',
-            'estoy segura que ya ni le quedan',
-          ],
-          onComplete: (game) => {
-            if (!game.flags.inspected_boots) {
-              game.flags.inspected_boots = true;
-              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
-            }
-          },
-        },
-        light: {
-          solid: true,
-          trigger: 'interact',
-          lines: [
-            'wow que luz tan unica y brillante',
-          ],
-          onComplete: (game) => {
-            if (!game.flags.inspected_light) {
-              game.flags.inspected_light = true;
-              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
-            }
-          },
-        },
-        scissors: {
-          solid: true,
-          trigger: 'interact',
-          lines: [
-            'si, esas son su tijeras',
-          ],
-          onComplete: (game) => {
-            if (!game.flags.inspected_scissors) {
-              game.flags.inspected_scissors = true;
-              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
-            }
-          },
-        },
-        basket: {
-          solid: true,
-          trigger: 'interact',
-          lines: [
-            'una cesta, quizas nos espera un dia de campo',
-            'aunque la veo algo vacia',
-          ],
-          onComplete: (game) => {
-            if (!game.flags.inspected_basket) {
-              game.flags.inspected_basket = true;
+            if (!game.flags.inspected_tijeras_viejas) {
+              game.flags.inspected_tijeras_viejas = true;
               game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
             }
           },
@@ -208,12 +201,37 @@ export const LEVEL_1 = {
           solid: true,
           trigger: 'interact',
           lines: [
-            'una manzanada',
-            'lo admito, se ve apetecible',
+            'una brujula casi nueva, muy linda',
           ],
           onComplete: (game) => {
-            if (!game.flags.inspected_apple) {
-              game.flags.inspected_apple = true;
+            if (!game.flags.inspected_brujula) {
+              game.flags.inspected_brujula = true;
+              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
+            }
+          },
+        },
+        light: {
+          solid: true,
+          trigger: 'interact',
+          lines: [
+            'no veo como una linterna me ayudaria, pero es linda',
+          ],
+          onComplete: (game) => {
+            if (!game.flags.inspected_linterna) {
+              game.flags.inspected_linterna = true;
+              game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
+            }
+          },
+        },
+        boots: {
+          solid: true,
+          trigger: 'interact',
+          lines: [
+            'unos viejos libros, pero seran utiles para leer luego',
+          ],
+          onComplete: (game) => {
+            if (!game.flags.inspected_libros_viejos) {
+              game.flags.inspected_libros_viejos = true;
               game.flags.fatherRoomInspectedCount = (game.flags.fatherRoomInspectedCount || 0) + 1;
             }
           },
@@ -225,12 +243,13 @@ export const LEVEL_1 = {
     
     left_house_left_room: {
       color: '#2e2466',
-      bgSrc: './assets/backgrounds/protacuartochica.jpg',
-      hitboxSrc: './assets/backgrounds/protacuartochica-hitbox.jpg',
+      bgSrc: './assets/backgrounds/03_cuarto_protagonista.jpg',
+      hitboxSrc: './assets/backgrounds/03_cuarto_protagonista-hitbox.jpg',
       mapRoom: 'left',
       isInterior: true,
       maskZones: {
         mint: {
+          solid: false,
           trigger: 'step',
           targetRoom: 'left_house_upstairs',
           spawnColor: 'mint',
@@ -254,9 +273,7 @@ export const LEVEL_1 = {
     const doorH = 26;
 
     const doorsByRoom = {
-      left: [
-        { id: 'left_to_center', side: 'right', x: width - doorH, y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'center', walkDir: [1, 0], connectorId: 'left-center' },
-      ],
+      left: [],
       center: [
         { id: 'center_to_left',   side: 'left',   x: 0,              y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'left',   walkDir: [-1, 0], connectorId: 'left-center' },
         { id: 'center_to_top',    side: 'top',    x: cx - doorW / 2, y: 0,              w: doorW, h: doorH, targetRoom: 'top',    walkDir: [0, -1], connectorId: 'center-top' },
@@ -312,6 +329,8 @@ export const LEVEL_1 = {
     const roomData = LEVEL_1.rooms[room];
 
     if (roomData && !roomData.isInterior) {
+      // Si el exterior ya usa máscara de colores (ej. barrio_protagonista-hitbox.jpg), no dibuja cuadro negro
+      if (roomData.hitboxSrc) return null;
       return {
         type: 'enter',
         x: Math.round(width * 0.24),
@@ -398,20 +417,6 @@ export const LEVEL_1 = {
         },
       ],
       npcs: [
-        {
-          id: 'west_npc',
-          room: 'left',
-          x: Math.round(width * 0.22),
-          y: Math.round(height / 2 - DRAW_H / 2),
-          w: DRAW_SIZE,
-          h: DRAW_H,
-          sprite: [4, 0],
-          solid: true,
-          dialogueLines: [
-            'hello world',
-            'perdon fue un chiste, como sea quieres ir a ver mi cuarto?',
-          ],
-        },
       ],
       objects: [
         {
@@ -462,10 +467,6 @@ export const LEVEL_1 = {
       sw.y = Math.round(height * 0.28);
     }
 
-    const npc = game.npcs.find((n) => n.id === 'west_npc');
-    if (npc) {
-      npc.x = Math.round(width * 0.22);
-      npc.y = Math.round(height / 2 - npc.h / 2);
-    }
+    
   },
 };

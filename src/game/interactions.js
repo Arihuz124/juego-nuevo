@@ -79,7 +79,7 @@ export function handleInteractionKey(game, audio) {
   for (const [colorName, cfg] of Object.entries(maskZones)) {
     if (cfg.trigger !== 'interact') continue;
     const zoneRect = getMaskZoneRect(game, colorName);
-    if (!zoneRect || !isNear(pBox, zoneRect, cfg.margin ?? 34)) continue;
+    if (!zoneRect || !isNear(pBox, zoneRect, cfg.margin ?? 48)) continue;
 
     if (cfg.requiresFlag && !game.flags?.[cfg.requiresFlag]) {
       audio?.playSfx(cfg.lockedSfx || SFX.doorLocked, { volume: 0.55 });
@@ -92,6 +92,18 @@ export function handleInteractionKey(game, audio) {
 
     if (cfg.exitToExterior) {
       const targetRoom = roomData.mapRoom;
+      const targetData = levelData.rooms[targetRoom];
+      if (targetData?.hitboxSrc) {
+        enterRoomAtMaskZone(game, targetRoom, {
+          spawnColor: cfg.spawnColor || 'blue',
+          spawnSide: cfg.spawnSide || 'bottom',
+          walkDir: cfg.walkDir || [0, 1],
+          saveReturnPoint: false,
+        });
+        game.dirKey = '0,1';
+        game.lastCardinal = 'down';
+        return true;
+      }
       game.room = targetRoom;
       game.bullets = [];
       game.playerBullets = [];
