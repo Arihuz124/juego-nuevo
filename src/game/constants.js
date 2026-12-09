@@ -34,21 +34,21 @@ export const ATTACK_ANIMS = {
 };
 
 export const MASK_COLORS = {
-  red:    [255, 0, 0],     // #ff0000 - Paredes / obstáculos sólidos
-  green:  [120, 255, 0],   // #78ff00 - Escaleras / salida del cuarto
-  purple: [133, 0, 255],   // #8500ff - Puerta estándar
-  mint:   [0, 255, 161],   // #00ffa1 - Puerta especial / condicionada
-  yellow: [255, 255, 0],   // #ffff00 - Disponible para futuras salas
-  cyan:   [0, 255, 255],   // #00ffff - Disponible para futuras salas
+  red:    [255, 0, 0],     // #ff0000 - 
+  green:  [120, 255, 0],   // #78ff00 - 
+  purple: [133, 0, 255],   // #8500ff - 
+  mint:   [0, 255, 161],   // #00ffa1 - 
+  yellow: [255, 255, 0],   // #ffff00 - 
+  cyan:   [0, 255, 255],   // #00ffff - 
   scissors: [255, 204, 0], 
 //aqui empieza el cambio
-  shield:  [255, 0, 255],  // #ff00ff - Escudo antiguo
-  blue:   [0, 0, 255],     // #0000ff - Entrada a 02_sala_unificada (con E)
-  boots:   [0, 10, 255],   // #000aff - Botas viejas
-  light:   [61, 164, 0],   // #3da400 - Luz brillante
-  scissors:[255, 204, 0],  // #ffcc00 - Tijeras
-  basket:  [0, 255, 155],  // #00ff9b - Cesta de campo
-  apple:   [0, 255, 54],   // #00ff36 - Manzana
+  shield:  [255, 0, 255],  // #ff00ff - 
+  blue:   [0, 0, 255],     // #0000ff - 
+  boots:   [0, 10, 255],   // #000aff - 
+  light:   [61, 164, 0],   // #3da400 - 
+  scissors:[255, 204, 0],  // #ffcc00 - 
+  basket:  [0, 255, 155],  // #00ff9b - 
+  apple:   [0, 255, 54],   // #00ff36 - 
 //aqui termina el cambio
 };
 

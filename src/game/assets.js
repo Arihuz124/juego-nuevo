@@ -211,6 +211,9 @@ export function loadGameAssets() {
   loadImage('./assets/ui/libro.png', (img) => {
     assets.cooldownIcons.magic = img;
   });
+  loadImage('./assets/sprites/objects/pilar-planta.png', (img) => {
+    assets.objects.pilarPlanta = img;
+  });
 
   // Carga automática de fondos y máscaras de hitbox de todos los niveles registrados
   for (const [levelId, levelData] of Object.entries(LEVELS)) {

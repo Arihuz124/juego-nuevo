@@ -32,12 +32,42 @@ export const LEVEL_1 = {
         shield: {
           solid: false,
           trigger: 'step',
-          targetRoom: 'center',
+          targetRoom: 'plazacentral1',
+          spawnColor: 'shield',
+          spawnSide: 'left',
           walkDir: [1, 0],
         },
       },
     },
-    center:    { color: '#d63031', bgSrc: null, mapRoom: 'center',    music: './assets/audio/music/song.mp3' },
+// fin de cambios
+    plazacentral1: {
+      color: '#d63031',
+      bgSrc: './assets/backgrounds/plazacentral1.png',
+      hitboxSrc: './assets/backgrounds/plazacentral1-hitbox.jpg',
+      mapRoom: 'plazacentral1',
+      music: './assets/audio/music/song.mp3',
+    },
+    plazacentral2: {
+      color: '#c0392b',
+      bgSrc: null, // pon aquí tu ruta ej: './assets/backgrounds/plazacentral2.png'
+      hitboxSrc: './assets/backgrounds/plazacentral2-hitbox.jpg',
+      mapRoom: 'plazacentral2',
+      music: './assets/audio/music/song.mp3',
+    },
+    plazacentral3: {
+      color: '#e17055',
+      bgSrc: null, // pon aquí tu ruta ej: './assets/backgrounds/plazacentral3.png'
+      hitboxSrc: './assets/backgrounds/plazacentral3-hitbox.jpg',
+      mapRoom: 'plazacentral3',
+      music: './assets/audio/music/song.mp3',
+    },
+    plazacentral4: {
+      color: '#b33939',
+      bgSrc: null, // pon aquí tu ruta ej: './assets/backgrounds/plazacentral4.png'
+      hitboxSrc: './assets/backgrounds/plazacentral4-hitbox.jpg',
+      mapRoom: 'plazacentral4',
+      music: './assets/audio/music/song.mp3',
+    },
     top:       { color: '#00b894', bgSrc: null, mapRoom: 'top',       music: './assets/audio/music/song.mp3' },
     bottom:    { color: '#0984e3', bgSrc: null, mapRoom: 'bottom',    music: './assets/audio/music/song.mp3' },
     right:     { color: '#fdcb6e', bgSrc: null, mapRoom: 'right',     music: './assets/audio/music/song.mp3' },
@@ -274,11 +304,21 @@ export const LEVEL_1 = {
 
     const doorsByRoom = {
       left: [],
-      center: [
-        { id: 'center_to_left',   side: 'left',   x: 0,              y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'left',   walkDir: [-1, 0], connectorId: 'left-center' },
-        { id: 'center_to_top',    side: 'top',    x: cx - doorW / 2, y: 0,              w: doorW, h: doorH, targetRoom: 'top',    walkDir: [0, -1], connectorId: 'center-top' },
-        { id: 'center_to_bottom', side: 'bottom', x: cx - doorW / 2, y: height - doorH, w: doorW, h: doorH, targetRoom: 'bottom', walkDir: [0, 1],  connectorId: 'center-bottom' },
-        { id: 'center_to_right',  side: 'right',  x: width - doorH,  y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'right',  walkDir: [1, 0],  connectorId: 'center-right' },
+      plazacentral1: [
+        { id: 'pc1_to_pc2', side: 'right', x: width - doorH, y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'plazacentral2', walkDir: [1, 0],  connectorId: 'pc1-pc2' },
+        { id: 'pc1_to_pc3', side: 'top',   x: cx - doorW / 2, y: 0,              w: doorW, h: doorH, targetRoom: 'plazacentral3', walkDir: [0, -1], connectorId: 'pc1-pc3' },
+      ],
+      plazacentral2: [
+        { id: 'pc2_to_pc1', side: 'left', x: 0,              y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'plazacentral1', walkDir: [-1, 0], connectorId: 'pc1-pc2' },
+        { id: 'pc2_to_pc4', side: 'top',  x: cx - doorW / 2, y: 0,              w: doorW, h: doorH, targetRoom: 'plazacentral4', walkDir: [0, -1], connectorId: 'pc2-pc4' },
+      ],
+      plazacentral3: [
+        { id: 'pc3_to_pc4', side: 'right',  x: width - doorH, y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'plazacentral4', walkDir: [1, 0], connectorId: 'pc3-pc4' },
+        { id: 'pc3_to_pc1', side: 'bottom', x: cx - doorW / 2, y: height - doorH, w: doorW, h: doorH, targetRoom: 'plazacentral1', walkDir: [0, 1], connectorId: 'pc1-pc3' },
+      ],
+      plazacentral4: [
+        { id: 'pc4_to_pc3', side: 'left',   x: 0,              y: cy - doorW / 2, w: doorH, h: doorW, targetRoom: 'plazacentral3', walkDir: [-1, 0], connectorId: 'pc3-pc4' },
+        { id: 'pc4_to_pc2', side: 'bottom', x: cx - doorW / 2, y: height - doorH, w: doorW, h: doorH, targetRoom: 'plazacentral2', walkDir: [0, 1],  connectorId: 'pc2-pc4' },
       ],
       top: [
         { id: 'top_to_center', side: 'bottom', x: cx - doorW / 2, y: height - doorH, w: doorW, h: doorH, targetRoom: 'center', walkDir: [0, 1], connectorId: 'center-top' },
@@ -364,25 +404,35 @@ export const LEVEL_1 = {
     const cx = Math.round(width / 2) - 55;
     const cy = Math.round(height / 2);
     const size = 76;
+    const half = Math.round(size / 2);
     const gap = 28;
     const step = size + gap;
 
+    // Plaza central dividida en 4 partes:
+    // 3 | 4
+    // 1 | 2
     const rooms = {
-      left:      { x: cx - step,     y: cy - size / 2,        w: size, h: size },
-      center:    { x: cx,            y: cy - size / 2,        w: size, h: size },
-      top:       { x: cx,            y: cy - size / 2 - step, w: size, h: size },
-      bottom:    { x: cx,            y: cy - size / 2 + step, w: size, h: size },
-      right:     { x: cx + step,     y: cy - size / 2,        w: size, h: size },
-      far_right: { x: cx + step * 2, y: cy - size / 2,        w: size, h: size },
+      left:          { x: cx - step,     y: cy - half,        w: size, h: size },
+      plazacentral1: { x: cx,            y: cy,               w: half, h: half },
+      plazacentral2: { x: cx + half,     y: cy,               w: half, h: half },
+      plazacentral3: { x: cx,            y: cy - half,        w: half, h: half },
+      plazacentral4: { x: cx + half,     y: cy - half,        w: half, h: half },
+      top:           { x: cx,            y: cy - half - step, w: size, h: size },
+      bottom:        { x: cx,            y: cy + half + gap,  w: size, h: size },
+      right:         { x: cx + step,     y: cy - half,        w: size, h: size },
+      far_right:     { x: cx + step * 2, y: cy - half,        w: size, h: size },
     };
 
     const connectors = [
-      { id: 'left-center',     x: cx - gap,            y: cy - 12,             w: gap, h: 24 },
-      { id: 'center-top',      x: cx + size / 2 - 12,  y: cy - size / 2 - gap, w: 24,  h: gap },
-      { id: 'center-bottom',   x: cx + size / 2 - 12,  y: cy + size / 2,       w: 24,  h: gap },
-      { id: 'center-right',    x: cx + size,           y: cy - 12,             w: gap, h: 24 },
-      { id: 'right-far_right', x: cx + size + step,    y: cy - 12,             w: gap, h: 24 },
-      { id: 'far_right-next',  x: cx + size + step * 2, y: cy - 12,            w: gap, h: 24, lockedFuture: true },
+      { id: 'pc1-pc2',        x: cx + half - 2,         y: cy + half / 2 - 4, w: 4,   h: 8 },
+      { id: 'pc3-pc4',        x: cx + half - 2,         y: cy - half / 2 - 4, w: 4,   h: 8 },
+      { id: 'pc1-pc3',        x: cx + half / 2 - 4,     y: cy - 2,            w: 8,   h: 4 },
+      { id: 'pc2-pc4',        x: cx + half + half / 2 - 4, y: cy - 2,         w: 8,   h: 4 },
+      { id: 'center-top',     x: cx + half - 12,        y: cy - half - gap,   w: 24,  h: gap },
+      { id: 'center-bottom',  x: cx + half - 12,        y: cy + half,         w: 24,  h: gap },
+      { id: 'center-right',   x: cx + size,             y: cy - 12,           w: gap, h: 24 },
+      { id: 'right-far_right', x: cx + size + step,     y: cy - 12,           w: gap, h: 24 },
+      { id: 'far_right-next', x: cx + size + step * 2,  y: cy - 12,           w: gap, h: 24, lockedFuture: true },
     ];
 
     return { rooms, connectors };
@@ -445,6 +495,19 @@ export const LEVEL_1 = {
           onMessage: 'Presionaste el interruptor. Se escuchó abrir la puerta de la derecha.',
           offMessage: 'Desactivaste el interruptor. La puerta de la derecha se cerró.',
         },
+        {
+          id: 'pilar_planta_pc1',
+          type: 'prop',
+          room: 'plazacentral1',
+          spriteKey: 'pilarPlanta',
+          // Mueve estos valores para cuadrar posición y tamaño a tu gusto:
+          x: 0,
+          y: 0,
+          w: width,
+          h: height,
+          solid: false,      // false = no bloquea paso; true = colisiona
+          abovePlayer: true, // true = se dibuja encima del personaje (pasa por detrás)
+        },
       ],
     };
   },
@@ -466,6 +529,15 @@ export const LEVEL_1 = {
       sw.x = Math.round(width * 0.52);
       sw.y = Math.round(height * 0.28);
     }
+    const pilar = game.objects.find((o) => o.id === 'pilar_planta_pc1');
+    if (pilar) {
+      pilar.x = 0;
+      pilar.y = 0;
+      pilar.w = width;
+      pilar.h = height;
+    }
+    
+    
 
     
   },

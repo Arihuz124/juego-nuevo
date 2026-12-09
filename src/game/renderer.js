@@ -176,22 +176,22 @@ function drawDialogueBox(ctx, game, assets) {
   const visibleText = currentLine.slice(0, game.dialogue.charIndex);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 25px monospace';
+  ctx.font = 'bold 15px monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  const textX = hasPortrait ? boxX + 106 : boxX + 22;
-  const maxTextW = hasPortrait ? boxW - 126 : boxW - 44;
+  const textX = hasPortrait ? boxX + 106 : boxX + 20;
+  const maxTextW = hasPortrait ? boxW - 124 : boxW - 40;
   const words = visibleText.split(' ');
   let line = '';
-  let lineY = boxY + 20;
+  let lineY = boxY + 22;
 
   for (let i = 0; i < words.length; i++) {
     const testLine = line + words[i] + ' ';
     if (ctx.measureText(testLine).width > maxTextW && i > 0) {
       ctx.fillText(line.trim(), textX, lineY);
       line = words[i] + ' ';
-      lineY += 29;
+      lineY += 24;
     } else {
       line = testLine;
     }
@@ -200,7 +200,7 @@ function drawDialogueBox(ctx, game, assets) {
 }
 
 function drawCooldownHud(ctx, game, assets) {
-const slotSize = 52;
+  const slotSize = 52;
   const gap = 10;
   const startX = 16;
   const startY = game.height - slotSize - 16;
@@ -226,11 +226,9 @@ const slotSize = 52;
     const innerPad = 6;
     const innerSize = slotSize - innerPad * 2;
 
-    // 1. Fondo oscuro detrás del ícono
     ctx.fillStyle = 'rgba(20, 20, 24, 0.85)';
     ctx.fillRect(sx + 3, startY + 3, slotSize - 6, slotSize - 6);
 
-    // 2. Ícono (báculo o libro)
     if (slot.icon) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(slot.icon, sx + innerPad, startY + innerPad, innerSize, innerSize);
@@ -242,7 +240,6 @@ const slotSize = 52;
       ctx.fillText(slot.label, sx + slotSize / 2, startY + slotSize / 2);
     }
 
-    // 3. Capa de enfriamiento (solo cubre el interior, debajo del marco)
     if (ratio > 0) {
       const darkH = Math.round(innerSize * ratio);
       ctx.fillStyle = 'rgba(15, 15, 22, 0.72)';
@@ -252,7 +249,6 @@ const slotSize = 52;
       ctx.fillRect(sx + innerPad, startY + innerPad + darkH - 1, innerSize, 2);
     }
 
-    // 4. Marco metálico por encima para que nunca quede tapado
     if (assets.slotFrame) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(assets.slotFrame, sx, startY, slotSize, slotSize);
@@ -287,7 +283,7 @@ function drawControlsOverlay(ctx, game) {
   const lines = [
     'W / A / S / D - Moverse',
     'E - Interactuar',
-    'Clic izq - Atacar',
+    'Clic izq - Atacar (1s CD)',
     'Q - Disparar / Mantener: Curar',
     'Tab - Mapa',
     'M - Mutear audio',
@@ -308,8 +304,9 @@ export function drawGame(ctx, game, assets) {
 
   const levelData = getLevelData(game.currentLevel);
   const currentRoomData = levelData.rooms[game.room];
+  const roomKey = `${game.currentLevel}:${game.room}`;
 
-  const bgImg = assets.backgrounds?.[`${game.currentLevel}:${game.room}`];
+  const bgImg = assets.backgrounds?.[roomKey];
   if (bgImg) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(bgImg, 0, 0, game.width, game.height);
@@ -341,21 +338,12 @@ export function drawGame(ctx, game, assets) {
   }
 
   // 3. Objetos interactuables / decoración de la sala actual
-  for (const obj of getRoomObjects(game)) {
-    if (obj.invisible) continue;
-    ctx.fillStyle = '#111111';
-    ctx.fillRect(obj.x - 2, obj.y - 2, obj.w + 4, obj.h + 4);
-
-    if (obj.type === 'chest') {
-      ctx.fillStyle = obj.isOpen ? '#2ecc71' : '#8B4513';
-    } else if (obj.type === 'switch') {
-      const pressed = Boolean(game.flags?.[obj.flagKey]);
-      ctx.fillStyle = pressed ? '#00b894' : '#d63031';
-    } else {
-      ctx.fillStyle = obj.color || '#636e72';
-    }
-    ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+  const roomObjects = getRoomObjects(game);
+  for (const obj of roomObjects) {
+    if (obj.abovePlayer) continue;
+    drawRoomObject(ctx, game, assets, obj);
   }
+  
 
   // 4. Enemigos y jefes activos de la sala actual
   for (const enemy of getRoomEnemies(game)) {
@@ -474,7 +462,22 @@ export function drawGame(ctx, game, assets) {
     }
   }
 
-  // 9. HUD superior derecho (7 corazones + 7 cuadros de maná)
+  // 8.5 Objetos de primer plano (encima del jugador para pasar por detrás)
+  for (const obj of roomObjects) {
+    if (!obj.abovePlayer) continue;
+    drawRoomObject(ctx, game, assets, obj);
+  }
+
+  // 9. Capa PNG de primer plano (encima del personaje, debajo del HUD/diálogos/mapa)
+  const overlayImg = assets?.overlays?.[roomKey] || assets?.foregrounds?.[roomKey] || null;
+  if (overlayImg && currentRoomData?.overlayAboveAll !== false) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(overlayImg, 0, 0, game.width, game.height);
+    ctx.restore();
+  }
+
+  // 10. HUD superior derecho (7 corazones + 7 cuadros de maná)
   const heartSize = 26;
   const heartGap = 6;
   const startHeartsX =
@@ -510,8 +513,10 @@ export function drawGame(ctx, game, assets) {
 
     const manaImg = hasMana ? assets.manaFull : assets.manaEmpty;
     if (manaImg) {
+      const manaSize = 34;
+      const offset = Math.round((manaSize - heartSize) / 2);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(manaImg, mx, manaY, heartSize, heartSize);
+      ctx.drawImage(manaImg, mx - offset, manaY - offset + 2, manaSize, manaSize);
     } else {
       ctx.fillStyle = '#111111';
       ctx.fillRect(mx - 1, manaY - 1, heartSize + 2, heartSize + 2);
@@ -523,7 +528,7 @@ export function drawGame(ctx, game, assets) {
       ctx.lineWidth = 2;
       ctx.strokeRect(mx + 1, manaY + 1, heartSize - 2, heartSize - 2);
     }
-    }
+  }
 
   if (game.saveNoticeTimer > 0) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
@@ -534,7 +539,7 @@ export function drawGame(ctx, game, assets) {
     ctx.textBaseline = 'middle';
     ctx.fillText('Partida guardada', 74, 33);
   }
-
+  
   drawCooldownHud(ctx, game, assets);
   drawControlsOverlay(ctx, game);
 
@@ -546,3 +551,32 @@ export function drawGame(ctx, game, assets) {
     drawMapOverlay(ctx, game, levelData);
   }
 }
+//aqui empieza el cambio
+//aqui empieza el cambio
+function drawRoomObject(ctx, game, assets, obj) {
+  if (obj.invisible) return;
+
+  if (obj.spriteKey) {
+    const spriteImg = assets?.objects?.[obj.spriteKey];
+    if (spriteImg && spriteImg.complete && spriteImg.naturalWidth > 0) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(spriteImg, Math.round(obj.x), Math.round(obj.y), obj.w, obj.h);
+    }
+    return;
+  }
+
+  ctx.fillStyle = '#111111';
+  ctx.fillRect(obj.x - 2, obj.y - 2, obj.w + 4, obj.h + 4);
+
+  if (obj.type === 'chest') {
+    ctx.fillStyle = obj.isOpen ? '#2ecc71' : '#8B4513';
+  } else if (obj.type === 'switch') {
+    const pressed = Boolean(game.flags?.[obj.flagKey]);
+    ctx.fillStyle = pressed ? '#00b894' : '#d63031';
+  } else {
+    ctx.fillStyle = obj.color || '#636e72';
+  }
+  ctx.fillRect(obj.x, obj.y, obj.w, obj.h);
+}
+//aqui termina el cambio
+//aqui termina el cambio

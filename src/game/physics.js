@@ -71,7 +71,29 @@ export function hitsColorMask(game, px, py, colorName) {
   }
   return false;
 }
+export function touchesColorMask(game, px, py, colorName, padX = 6, padY = 6) {
+  const mask = getRoomHitboxMask(game);
+  if (!mask) return false;
 
+  const targetCode = mask.colorNames.indexOf(colorName) + 1;
+  if (targetCode <= 0) return false;
+
+  const foot = getPlayerFootBox(px, py);
+  const x0 = Math.max(0, Math.floor(((foot.x - padX) / game.width) * mask.width));
+  const y0 = Math.max(0, Math.floor(((foot.y - padY) / game.height) * mask.height));
+  const x1 = Math.min(mask.width - 1, Math.floor(((foot.x + foot.w + padX) / game.width) * mask.width));
+  const y1 = Math.min(mask.height - 1, Math.floor(((foot.y + foot.h + padY) / game.height) * mask.height));
+
+  for (let y = y0; y <= y1; y += 1) {
+    const rowOffset = y * mask.width;
+    for (let x = x0; x <= x1; x += 1) {
+      if (mask.grid[rowOffset + x] === targetCode) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 export function getEntityBox(entity) {
   if (entity.hitbox) {
     return {

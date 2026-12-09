@@ -7,6 +7,7 @@ import {
   SPECIAL_ANIMS,
   MAX_PLAYER_HP,
   HEAL_HOLD_FRAMES,
+  
   SFX,
 } from './constants';
 import { getLevelData } from './levels';
@@ -17,6 +18,7 @@ import {
   getEntityBox,
   getRoomEnemies,
   getPlayerBox,
+  touchesColorMask,
   isDoorUnlocked,
   hitsColorMask,
 } from './physics';
@@ -205,7 +207,8 @@ export function updatePlayer(game, audio) {
   // 1.5 Zonas de máscara automáticas al pisar (trigger: 'step', ej. escaleras)
   const maskZones = levelData.rooms[game.room]?.maskZones || {};
   for (const [colorName, cfg] of Object.entries(maskZones)) {
-    if (cfg.trigger === 'step' && hitsColorMask(game, game.x, game.y, colorName)) {
+    
+    if (cfg.trigger === 'step' && touchesColorMask(game, game.x, game.y, colorName)) {
       if (cfg.requiresFlag && !game.flags?.[cfg.requiresFlag]) {
         game.x -= dx * 10;
         game.y -= dy * 10;
@@ -215,6 +218,7 @@ export function updatePlayer(game, audio) {
         return;
       }
       if (cfg.targetRoom) {
+        game.visitedRooms[cfg.targetRoom] = true;
         enterRoomAtMaskZone(game, cfg.targetRoom, {
           spawnColor: cfg.spawnColor,
           spawnSide: cfg.spawnSide,
